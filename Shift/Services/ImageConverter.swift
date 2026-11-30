@@ -86,7 +86,7 @@ final class ImageConverter: Converter {
             targetFormat = format
             targetQuality = quality
             metadataToWrite = strip ? nil : metadata
-            suffix = "-converted"
+            suffix = (format == imageFormat(for: input)) ? "-resized" : "-converted"
 
         case .imageResize(let mode, let value, let quality):
             targetImage = try resize(cgImage, mode: mode, value: value)

@@ -14,6 +14,8 @@ struct ShiftSymbol: View, @MainActor Animatable {
     var ringOpacity: Double = 1.0
     var isSuccessCheck: Bool = false
     var determinateProgress: Double? = nil
+    var ringCompletion: Double = 0.0    // 0 = 200° arcs, 1 = closed full circle
+    var checkTrim: CGFloat = 1.0          // 0...1 trim for checkmark draw animation
 
     var animatableData: AnimatablePair<
         AnimatablePair<Double, CGFloat>,
@@ -74,23 +76,23 @@ struct ShiftSymbol: View, @MainActor Animatable {
 
                 // Two ~200-degree embossed cream arc rings with trailing fades
                 ZStack {
-                    // Ring 1: sweeps ~200° from lower-left tail across top to upper-right cap
+                    // Ring 1: sweeps ~200° (or closes to 360° as ringCompletion -> 1)
                     ringLayer(
                         size: size,
                         lineWidth: lineWidth,
                         radius: baseRadius,
-                        tailFlare: tailFlare,
-                        startDeg: 146,
+                        tailFlare: tailFlare * CGFloat(max(0, 1.0 - ringCompletion)),
+                        startDeg: 146 - 160 * ringCompletion,
                         endDeg: 346
                     )
 
-                    // Ring 2: sweeps ~200° from upper-right tail across bottom to lower-left cap
+                    // Ring 2: sweeps ~200° (or closes to 360° as ringCompletion -> 1)
                     ringLayer(
                         size: size,
                         lineWidth: lineWidth,
                         radius: baseRadius,
-                        tailFlare: tailFlare,
-                        startDeg: -34,
+                        tailFlare: tailFlare * CGFloat(max(0, 1.0 - ringCompletion)),
+                        startDeg: -34 - 160 * ringCompletion,
                         endDeg: 166
                     )
                 }
@@ -102,7 +104,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
                 ZStack {
                     if isSuccessCheck {
                         embossedMark(
-                            shape: CheckmarkShape(),
+                            shape: CheckmarkShape().trim(from: 0, to: checkTrim),
                             size: size,
                             lineWidth: lineWidth * 0.92
                         )

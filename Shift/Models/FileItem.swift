@@ -93,6 +93,19 @@ struct FileItem: Identifiable {
         return ext.isEmpty ? category.rawValue : ext.uppercased()
     }
 
+    /// Uppercased canonical format label derived from UTType preferred extension / file extension.
+    var originalFormatLabel: String {
+        let rawExt = (utType.preferredFilenameExtension
+            ?? UTType(filenameExtension: ext)?.preferredFilenameExtension
+            ?? ext).lowercased()
+        switch rawExt {
+        case "jpg", "jpeg": return "JPEG"
+        case "tif", "tiff": return "TIFF"
+        case "":            return category.rawValue.uppercased()
+        default:            return rawExt.uppercased()
+        }
+    }
+
     var detailTags: [String] {
         var tags = [ext.isEmpty ? typeDescription : ext.uppercased(), formattedSize]
         if let w = pixelWidth, let h = pixelHeight {

@@ -45,9 +45,10 @@ final class AudioConverter: Converter {
         progress(0.05)
 
         let baseName = input.deletingPathExtension().lastPathComponent
+        let isSameFormat = input.pathExtension.lowercased() == format.ext
         let destURL  = FileNameHelper.uniqueURL(
             directory: outputDirectory,
-            baseName: baseName + "-converted",
+            baseName: baseName + (isSameFormat ? "-resized" : "-converted"),
             ext: format.ext
         )
 

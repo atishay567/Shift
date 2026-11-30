@@ -17,8 +17,13 @@ enum AppPhase: Equatable {
     case loading
     case details
     case converting
-    case done
+    case success(outputURL: URL, originalBytes: Int64, finalBytes: Int64, fromFormat: String, toFormat: String, isResizeOnly: Bool)
     case failed(message: String)
+
+    var isSuccess: Bool {
+        if case .success = self { return true }
+        return false
+    }
 
     var isFailed: Bool {
         if case .failed = self { return true }
@@ -27,6 +32,13 @@ enum AppPhase: Equatable {
 
     var failureMessage: String? {
         if case .failed(let msg) = self { return msg }
+        return nil
+    }
+
+    var successData: (outputURL: URL, originalBytes: Int64, finalBytes: Int64, fromFormat: String, toFormat: String, isResizeOnly: Bool)? {
+        if case let .success(url, orig, final, from, to, resizeOnly) = self {
+            return (url, orig, final, from, to, resizeOnly)
+        }
         return nil
     }
 }
@@ -122,6 +134,7 @@ final class DropViewModel: ObservableObject {
     @Published var conversionProgress: Double? = nil  // nil = indeterminate
     @Published var outputURL: URL? = nil
     @Published var outputFileSizeBytes: Int64? = nil
+    @Published var convertedThumbnail: NSImage? = nil
     @Published var lastTargetBytes: Int64? = nil
     @Published var lastEstimatedBytes: Int64? = nil
     @Published var openErrorMessage: String? = nil
@@ -153,16 +166,67 @@ final class DropViewModel: ObservableObject {
             return CGSize(width: 388, height: 388)
         case .details:
             // 356 pt card + 48 pt horizontal margin = 404
-            // Vertical: card (300 or 380) + 17 chip overhang + 20 gap + 56 button + 12 gap + 30 resize + 48 margin
+            // Vertical: card (300 or 380) + 17 chip overhang + 20 gap + 56 button + 16 caption + 12 gap + 30 resize + 48 margin
             let cardH: CGFloat = isAudio ? 380 : 300
             let shrinkExtra: CGFloat = wantsShrink ? 40 : 0
-            return CGSize(width: 404, height: cardH + 184 + shrinkExtra)
+            return CGSize(width: 404, height: cardH + 206 + shrinkExtra)
         case .converting:
             let cardH: CGFloat = isAudio ? 380 : 300
             return CGSize(width: 404, height: cardH + 48)
-        case .done, .failed:
+        case .success, .failed:
             let cardH: CGFloat = isAudio ? 380 : 300
-            return CGSize(width: 404, height: cardH + 152)
+            return CGSize(width: 404, height: cardH + 172)
+        }
+    }
+
+    // MARK: - Original & Selected Format Helpers
+
+    var originalFormatLabel: String {
+        currentFile?.originalFormatLabel ?? ""
+    }
+
+    var selectedFormatLabel: String {
+        guard let file = currentFile else { return "" }
+        switch file.category {
+        case .image: return selectedImageFormat.rawValue.uppercased()
+        case .audio: return selectedAudioFormat.rawValue.uppercased()
+        case .pdf:
+            switch selectedPDFFormat {
+            case .pdf:       return "PDF"
+            case .pngPages:  return "PNG"
+            case .jpegPages: return "JPEG"
+            }
+        case .video: return selectedVideoFormat.rawValue.uppercased()
+        case .unsupported: return ""
+        }
+    }
+
+    var isSameFormatSelected: Bool {
+        guard let file = currentFile else { return false }
+        switch file.category {
+        case .image: return selectedImageFormat.rawValue.uppercased() == originalFormatLabel
+        case .audio: return selectedAudioFormat.rawValue.uppercased() == originalFormatLabel
+        case .pdf:   return selectedPDFFormat == .pdf
+        case .video: return selectedVideoFormat.rawValue.uppercased() == originalFormatLabel
+        case .unsupported: return false
+        }
+    }
+
+    var hasValidTargetSize: Bool {
+        wantsShrink && TargetSizeHelper.parseTargetBytes(text: targetSizeText, unit: targetSizeUnit) != nil
+    }
+
+    var isConvertDisabled: Bool {
+        isSameFormatSelected && !hasValidTargetSize
+    }
+
+    var convertCaptionText: String {
+        if isSameFormatSelected && !hasValidTargetSize {
+            return "Same format — tap Resize to make it smaller"
+        } else if isSameFormatSelected && hasValidTargetSize {
+            return "Resize only — stays \(originalFormatLabel)"
+        } else {
+            return "\(originalFormatLabel) → \(selectedFormatLabel)"
         }
     }
 
@@ -301,6 +365,7 @@ final class DropViewModel: ObservableObject {
         estimateHintText = nil
         outputURL = nil
         outputFileSizeBytes = nil
+        convertedThumbnail = nil
         lastTargetBytes = nil
         lastEstimatedBytes = nil
 
@@ -697,7 +762,23 @@ final class DropViewModel: ObservableObject {
                     self.estimateHintText = hint
                 }
                 self.conversionProgress = 1.0
-                self.transitionPhase(to: .done)
+
+                if file.category == .image {
+                    self.convertedThumbnail = NSImage(contentsOf: outcome.url)
+                } else if file.category == .audio {
+                    self.audioPlayer.load(url: outcome.url, fallbackDuration: file.durationSeconds)
+                }
+
+                let finalBytes = outcome.actualBytes ?? file.fileSizeBytes
+                let successPhase = AppPhase.success(
+                    outputURL: outcome.url,
+                    originalBytes: file.fileSizeBytes,
+                    finalBytes: finalBytes,
+                    fromFormat: self.originalFormatLabel,
+                    toFormat: self.selectedFormatLabel,
+                    isResizeOnly: self.isSameFormatSelected && self.hasValidTargetSize
+                )
+                self.transitionPhase(to: successPhase)
             } catch is CancellationError {
                 shiftLogger.warning("conversionTask cancelled for runID=\(runID.uuidString, privacy: .public)")
                 if self.activeConversionID == runID && self.phase == .converting {
@@ -714,8 +795,25 @@ final class DropViewModel: ObservableObject {
 
     private func transitionPhase(to newPhase: AppPhase) {
         let onMain = Thread.isMainThread
-        shiftLogger.info("State transition -> \(String(describing: newPhase), privacy: .public) | isMainThread=\(onMain)")
-        if newPhase == .done || newPhase.isFailed || newPhase == .idle {
+        switch newPhase {
+        case .success:
+            shiftLogger.info("STATE -> success | isMainThread=\(onMain)")
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            if !NSApp.isActive {
+                NSApp.requestUserAttention(.informationalRequest)
+            }
+            NSAccessibility.post(
+                element: NSApp.mainWindow as Any,
+                notification: .announcementRequested,
+                userInfo: [.announcement: "Conversion complete"]
+            )
+        case .failed(let msg):
+            shiftLogger.error("STATE -> failed (\(msg, privacy: .public)) | isMainThread=\(onMain)")
+        default:
+            shiftLogger.info("State transition -> \(String(describing: newPhase), privacy: .public) | isMainThread=\(onMain)")
+        }
+
+        if newPhase.isFailed || newPhase == .idle {
             audioPlayer.stopAndRelease()
         }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
@@ -779,6 +877,7 @@ final class DropViewModel: ObservableObject {
         conversionProgress = nil
         outputURL = nil
         outputFileSizeBytes = nil
+        convertedThumbnail = nil
         lastTargetBytes = nil
         lastEstimatedBytes = nil
         transitionPhase(to: .idle)
