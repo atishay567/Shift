@@ -160,22 +160,34 @@ final class DropViewModel: ObservableObject {
 
     var targetWindowSize: CGSize {
         let isAudio = currentFile?.utType.conforms(to: .audio) ?? false
+        let m = Metrics.windowMargin * 2
+        let detailsWidth = Metrics.detailsCardWidth + m
+
         switch phase {
         case .idle, .loading:
-            // 340×340 card + 24 pt transparent margin on all sides
-            return CGSize(width: 388, height: 388)
+            return CGSize(
+                width: Metrics.idleCardWidth + m,
+                height: Metrics.idleCardHeight + m
+            )
         case .details:
-            // 356 pt card + 48 pt horizontal margin = 404
-            // Vertical: card (300 or 380) + 17 chip overhang + 20 gap + 56 button + 16 caption + 12 gap + 30 resize + 48 margin
-            let cardH: CGFloat = isAudio ? 380 : 300
-            let shrinkExtra: CGFloat = wantsShrink ? 40 : 0
-            return CGSize(width: 404, height: cardH + 206 + shrinkExtra)
+            let cardH = isAudio ? Metrics.audioCardHeight : Metrics.detailsCardHeight
+            let belowCard = Metrics.chipOverlap
+                + Metrics.actionButtonGap
+                + Metrics.actionButtonSize
+                + Metrics.captionGap + 14
+                + Metrics.resizeGap
+                + (wantsShrink ? (Metrics.resizeBarHeight + 18) : Metrics.minHitTarget)
+            return CGSize(width: detailsWidth, height: cardH + belowCard + m)
         case .converting:
-            let cardH: CGFloat = isAudio ? 380 : 300
-            return CGSize(width: 404, height: cardH + 48)
+            let cardH = isAudio ? Metrics.audioCardHeight : Metrics.detailsCardHeight
+            return CGSize(width: detailsWidth, height: cardH + m)
         case .success, .failed:
-            let cardH: CGFloat = isAudio ? 380 : 300
-            return CGSize(width: 404, height: cardH + 172)
+            let cardH = isAudio ? Metrics.audioCardHeight : Metrics.detailsCardHeight
+            let belowCard: CGFloat = Metrics.actionButtonGap
+                + Metrics.resultActionHeight
+                + Metrics.captionGap + Metrics.minHitTarget
+                + 18
+            return CGSize(width: detailsWidth, height: cardH + belowCard + m)
         }
     }
 

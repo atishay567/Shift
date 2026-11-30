@@ -42,9 +42,10 @@ struct ShiftSymbol: View, @MainActor Animatable {
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let lineWidth = size * 0.142
-            let baseRadius = size * 0.37 + ringSpread
-            let tailFlare = size * 0.022
+            let ringLineWidth = size * 0.07
+            let chevronLineWidth = size * 0.08
+            let baseRadius = size * 0.39 + ringSpread
+            let tailFlare = size * 0.012
 
             ZStack {
                 // Soft ambient glow when active / dragging
@@ -68,7 +69,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
                         .trim(from: 0, to: CGFloat(max(0, min(1, progress))))
                         .stroke(
                             Self.ivoryTop.opacity(0.35),
-                            style: StrokeStyle(lineWidth: max(2, size * 0.025), lineCap: .round)
+                            style: StrokeStyle(lineWidth: max(1.5, size * 0.025), lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
                         .frame(width: size * 0.94, height: size * 0.94)
@@ -79,7 +80,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
                     // Ring 1: sweeps ~200° (or closes to 360° as ringCompletion -> 1)
                     ringLayer(
                         size: size,
-                        lineWidth: lineWidth,
+                        lineWidth: ringLineWidth,
                         radius: baseRadius,
                         tailFlare: tailFlare * CGFloat(max(0, 1.0 - ringCompletion)),
                         startDeg: 146 - 160 * ringCompletion,
@@ -89,7 +90,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
                     // Ring 2: sweeps ~200° (or closes to 360° as ringCompletion -> 1)
                     ringLayer(
                         size: size,
-                        lineWidth: lineWidth,
+                        lineWidth: ringLineWidth,
                         radius: baseRadius,
                         tailFlare: tailFlare * CGFloat(max(0, 1.0 - ringCompletion)),
                         startDeg: -34 - 160 * ringCompletion,
@@ -106,7 +107,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
                         embossedMark(
                             shape: CheckmarkShape().trim(from: 0, to: checkTrim),
                             size: size,
-                            lineWidth: lineWidth * 0.92
+                            lineWidth: chevronLineWidth
                         )
                         .frame(width: size * 0.34, height: size * 0.28)
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
@@ -114,9 +115,9 @@ struct ShiftSymbol: View, @MainActor Animatable {
                         embossedMark(
                             shape: ChevronRightShape(),
                             size: size,
-                            lineWidth: lineWidth
+                            lineWidth: chevronLineWidth
                         )
-                        .frame(width: size * 0.23, height: size * 0.34)
+                        .frame(width: size * 0.22, height: size * 0.32)
                         .offset(x: size * 0.02 + arrowOffset)
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }

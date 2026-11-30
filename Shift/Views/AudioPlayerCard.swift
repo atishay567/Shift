@@ -1,6 +1,6 @@
 // Views/AudioPlayerCard.swift
 // Shift
-// Audio preview & playback content shown inside the preview card for .audio files.
+// Compact audio preview & playback content shown inside the 236 pt preview card for .audio files.
 
 import SwiftUI
 import AppKit
@@ -24,24 +24,22 @@ struct AudioPlayerCard<Footer: View>: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Card gradient backing + drag handle
             Theme.cardBackgroundGradient
             WindowDragHandle()
 
             VStack(spacing: 0) {
-                // Upper part: Artwork (or music-note glass square)
-                Spacer(minLength: 16)
+                Spacer(minLength: 8)
                 artworkView
                     .allowsHitTesting(false)
-                Spacer(minLength: 12)
+                Spacer(minLength: 6)
 
                 // Lower part: on soft dark fade — scrubber, transport row, and size/pill footer
-                VStack(spacing: 12) {
+                VStack(spacing: 6) {
                     if playerVM.isUnavailable {
                         Text("Preview unavailable")
                             .font(Theme.captionFont)
                             .foregroundStyle(Theme.creamLight.opacity(0.60))
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 6)
                     } else {
                         AudioScrubSlider(
                             currentTime: $playerVM.currentTime,
@@ -53,14 +51,14 @@ struct AudioPlayerCard<Footer: View>: View {
                         )
 
                         ZStack {
-                            HStack(spacing: 24) {
+                            HStack(spacing: Metrics.audioTransportSpacing) {
                                 Button {
                                     playerVM.skip(by: -10)
                                 } label: {
                                     Image(systemName: "gobackward.10")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .font(.system(size: Metrics.audioSkipIconSize, weight: .regular))
                                         .foregroundStyle(Theme.creamLight.opacity(0.92))
-                                        .frame(minWidth: 32, minHeight: 32)
+                                        .frame(minWidth: Metrics.minHitTarget, minHeight: Metrics.minHitTarget)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(ScalePressButtonStyle())
@@ -72,15 +70,17 @@ struct AudioPlayerCard<Footer: View>: View {
                                     ZStack {
                                         Circle()
                                             .fill(Theme.creamLight)
-                                            .frame(width: 44, height: 44)
-                                            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+                                            .frame(width: Metrics.audioPlayButtonSize, height: Metrics.audioPlayButtonSize)
+                                            .shadow(color: .black.opacity(0.24), radius: 6, y: 2)
 
                                         Image(systemName: playerVM.isPlaying ? "pause.fill" : "play.fill")
-                                            .font(.system(size: 16, weight: .semibold))
+                                            .font(.system(size: 13, weight: .regular))
                                             .foregroundStyle(Theme.espressoText)
                                             .offset(x: playerVM.isPlaying ? 0 : 1)
                                             .contentTransition(.symbolEffect(.replace))
                                     }
+                                    .frame(minWidth: Metrics.minHitTarget, minHeight: Metrics.minHitTarget)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(ScalePressButtonStyle())
                                 .help(playerVM.isPlaying ? "Pause (Space)" : "Play (Space)")
@@ -89,9 +89,9 @@ struct AudioPlayerCard<Footer: View>: View {
                                     playerVM.skip(by: 10)
                                 } label: {
                                     Image(systemName: "goforward.10")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .font(.system(size: Metrics.audioSkipIconSize, weight: .regular))
                                         .foregroundStyle(Theme.creamLight.opacity(0.92))
-                                        .frame(minWidth: 32, minHeight: 32)
+                                        .frame(minWidth: Metrics.minHitTarget, minHeight: Metrics.minHitTarget)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(ScalePressButtonStyle())
@@ -107,12 +107,12 @@ struct AudioPlayerCard<Footer: View>: View {
 
                     footer()
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 26)
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 18)
                 .background(
                     LinearGradient(
-                        colors: [.clear, .black.opacity(0.58), .black.opacity(0.80)],
+                        colors: [.clear, .black.opacity(0.55), .black.opacity(0.78)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -128,7 +128,7 @@ struct AudioPlayerCard<Footer: View>: View {
         }
     }
 
-    // MARK: - Artwork View
+    // MARK: - Artwork View (56 × 56 pt)
 
     @ViewBuilder
     private var artworkView: some View {
@@ -137,23 +137,23 @@ struct AudioPlayerCard<Footer: View>: View {
                 Image(nsImage: artwork)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 100, height: 100)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .frame(width: Metrics.audioArtworkSize, height: Metrics.audioArtworkSize)
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.audioArtworkRadius, style: .continuous))
             } else {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Metrics.audioArtworkRadius, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .frame(width: 100, height: 100)
+                    .frame(width: Metrics.audioArtworkSize, height: Metrics.audioArtworkSize)
                     .overlay {
                         Image(systemName: "music.note")
-                            .font(.system(size: 34, weight: .medium))
+                            .font(.system(size: 20, weight: .regular))
                             .foregroundStyle(Theme.creamLight.opacity(0.85))
                     }
             }
         }
-        .shadow(color: .black.opacity(0.32), radius: 12, y: 6)
+        .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
     }
 
-    // MARK: - Speed Menu
+    // MARK: - Speed Menu (11 pt medium, 24x24 hit target)
 
     private var speedMenu: some View {
         Menu {
@@ -171,14 +171,13 @@ struct AudioPlayerCard<Footer: View>: View {
             }
         } label: {
             Text(AudioPlayerViewModel.formatRate(playerVM.selectedRate))
-                .font(Theme.captionFont.weight(.semibold))
+                .font(Theme.secondaryFont.monospacedDigit())
                 .foregroundStyle(
                     abs(playerVM.selectedRate - 1.0) > 0.01
                         ? Theme.creamLight
                         : Theme.creamLight.opacity(0.75)
                 )
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .frame(minWidth: Metrics.minHitTarget, minHeight: Metrics.minHitTarget)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
@@ -223,7 +222,7 @@ struct AudioPlayerCard<Footer: View>: View {
     }
 }
 
-// MARK: - Custom Slim Scrub Slider
+// MARK: - Custom Slim Scrub Slider (3 pt track, 8 pt thumb)
 
 private struct AudioScrubSlider: View {
     @Binding var currentTime: Double
@@ -257,30 +256,32 @@ private struct AudioScrubSlider: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             GeometryReader { geo in
                 let width = max(1, geo.size.width)
-                let thumbDiameter: CGFloat = (isDragging || isHovering) ? 14 : 10
+                let thumbDiameter: CGFloat = (isDragging || isHovering)
+                    ? Metrics.audioScrubThumbHoverSize
+                    : Metrics.audioScrubThumbSize
                 let fillWidth = max(0, min(width, width * progress))
 
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.18))
-                        .frame(height: 4)
+                        .frame(height: Metrics.audioScrubTrackHeight)
 
                     Capsule()
                         .fill(Theme.creamLight)
-                        .frame(width: fillWidth, height: 4)
+                        .frame(width: fillWidth, height: Metrics.audioScrubTrackHeight)
 
                     Circle()
                         .fill(Theme.creamLight)
                         .frame(width: thumbDiameter, height: thumbDiameter)
-                        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                        .shadow(color: .black.opacity(0.30), radius: 3, y: 1)
                         .offset(x: max(0, min(width - thumbDiameter, fillWidth - thumbDiameter / 2)))
                         .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isHovering)
                         .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isDragging)
                 }
-                .frame(height: 18)
+                .frame(height: Metrics.minHitTarget)
                 .contentShape(Rectangle())
                 .onHover { hovering in
                     isHovering = hovering
@@ -304,7 +305,7 @@ private struct AudioScrubSlider: View {
                         }
                 )
             }
-            .frame(height: 18)
+            .frame(height: 16)
 
             HStack {
                 Text(AudioPlayerViewModel.formatTime(displayedTime))
