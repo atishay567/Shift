@@ -1,24 +1,13 @@
 // Views/ContentView.swift
 // Shift
 // 4-state widget-style UI: Idle → Loading → File Details → Converting / Done.
-//
-// Restyle (2024): FileDetailsStateView now uses a large glass PREVIEW CARD with:
-//   – X-button (glass circle, top-left of preview image)
-//   – File-type badge (glass rounded square, top-right of preview image)
-//   – Bold coral/amber "4.3MB → 887KB" size line
-//   – Dimension pill (dark capsule)
-//   – Format chips row that OVERLAPS the card's bottom edge by 16 pt
-//
-// All existing features remain: audio player, target-size, Show in Finder / Open,
-// security-scoped bookmarks, never-overwrite rename, error handling, window drag,
-// rounded corners via system only (no layer.cornerRadius), resize animations.
 
 import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
 
 // MARK: - ShimmerModifier
-/// Pulsing opacity 0.4 → 0.9 → 0.4, used while estimate is calculating.
+/// Pulsing opacity 0.4 → 0.9 → 0.4 while estimate is calculating.
 private struct ShimmerModifier: ViewModifier {
     @State private var bright = false
 
@@ -90,14 +79,11 @@ struct ContentView: View {
                 VStack {
                     Spacer()
                     Text(toast)
-                        .font(.caption.weight(.medium))
+                        .font(Theme.captionFont)
                         .foregroundStyle(Theme.creamLight)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .overlay {
-                            Capsule().strokeBorder(Theme.creamLight.opacity(0.22), lineWidth: 1)
-                        }
                         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
                         .padding(.bottom, 16)
                 }
@@ -278,13 +264,10 @@ private struct IdleStateView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut("o", modifiers: .command)
             }
-            .font(.subheadline)
+            .font(Theme.buttonFont)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(Theme.creamLight.opacity(0.22), lineWidth: 1)
-            }
             .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
 
             Spacer()
@@ -338,7 +321,7 @@ private struct LoadingStateView: View {
                 .opacity(reduceMotion ? (fadePulse ? 0.55 : 1.0) : 1.0)
 
                 Text("Inspecting file…")
-                    .font(.caption.weight(.medium))
+                    .font(Theme.captionFont)
                     .foregroundStyle(Theme.creamLight.opacity(0.75))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
@@ -375,166 +358,146 @@ private struct LoadingStateView: View {
     }
 }
 
-// MARK: - STATE 3: FILE DETAILS (440 × 730 / 806)
+// MARK: - STATE 3: FILE DETAILS (420 × 540 / 600)
 
 private struct FileDetailsStateView: View {
     @EnvironmentObject var vm: DropViewModel
-    @ObservedObject private var folderManager = OutputFolderManager.shared
     @Namespace private var chipNamespace
 
     private var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    // Combined secondary info line used in audio card
-    private var secondaryLine: String {
-        guard let file = vm.currentFile else { return "" }
-        var parts: [String] = [file.typeDescription, file.formattedSize]
-        parts += file.detailTags.filter { $0 != file.typeDescription && $0 != file.formattedSize }
-        return parts.joined(separator: " · ")
+    private var isAudio: Bool {
+        vm.currentFile?.utType.conforms(to: .audio) ?? false
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            Spacer(minLength: 36)
 
-            // ── Preview Card (glass card, full width minus outer padding) ──────
-            PreviewCardView(secondaryLine: secondaryLine, chipNamespace: chipNamespace)
-                .padding(.horizontal, Theme.outerPadding)
-                .padding(.top, 44)   // leave room below window controls row
+            // 1. PREVIEW CARD (356 × 300, 28 pt corner radius, no stroke/border)
+            PreviewCardView(
+                dimmed: false,
+                showSizeAndPillInside: !isAudio,
+                showSuccessCheck: false
+            )
 
-            // ── Format chips row: overlaps card bottom by chipOverlap ─────────
-            FormatChipsRow(chipNamespace: chipNamespace)
-                .padding(.horizontal, Theme.outerPadding)
-                .offset(y: -Theme.chipOverlap)
-                .zIndex(1)
-
-            // ── Shrink row ────────────────────────────────────────────────────
-            HStack(spacing: 12) {
-                Text("Want to shrink it too?")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.creamLight.opacity(0.82))
-
-                Spacer()
-
-                Picker("", selection: $vm.wantsShrink) {
-                    Text("No").tag(false)
-                    Text("Yes").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 112)
-            }
-            .padding(.horizontal, Theme.outerPadding)
-            // compensate offset so gap between chips and shrink row stays 8 pt
-            .padding(.top, Theme.itemGap - Theme.chipOverlap)
-
-            // ── Target-size bar (only when Yes) ───────────────────────────────
-            if vm.wantsShrink {
-                TargetSizeBarView()
-                    .padding(.horizontal, Theme.outerPadding)
+            if isAudio {
+                // Audio: size line + dimension pill sit right below the card (not over controls)
+                SizeAndDimensionBlock(showSuccessCheck: false)
                     .padding(.top, 16)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+
+                // 2. FORMAT CHIPS below size/dimension
+                FormatChipsRow(chipNamespace: chipNamespace)
+                    .padding(.top, 16)
+            } else {
+                // Non-audio: chips overlap the card's bottom edge by half the chip height (15 pt)
+                FormatChipsRow(chipNamespace: chipNamespace)
+                    .offset(y: -Theme.chipOverlap)
+                    .zIndex(1)
             }
+
+            // 3. ONE ACTION BUTTON (56 pt cream circle with Shift chevron)
+            ConvertCircleButton {
+                vm.startConversion()
+            }
+            .padding(.top, isAudio ? Theme.sectionGap : (Theme.sectionGap - Theme.chipOverlap))
+
+            // 4. RESIZE (hidden by default; tiny "Resize" link swaps into 48 pt floating bar)
+            ResizeSectionView()
+                .padding(.top, 20)
 
             Spacer(minLength: 20)
-
-            // ── Convert button ────────────────────────────────────────────────
-            Button {
-                vm.startConversion()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "bolt.fill")
-                    Text("Convert")
-                        .fontWeight(.semibold)
-                }
-                .font(.body)
-                .foregroundStyle(Theme.espressoText)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(Theme.creamGradient, in: Capsule())
-                .shadow(color: .black.opacity(0.32), radius: 12, y: 5)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.return, modifiers: .command)
-            .padding(.horizontal, Theme.outerPadding)
-
-            // ── "Saving to" caption ───────────────────────────────────────────
-            HStack(spacing: 4) {
-                Image(systemName: "folder")
-                    .font(.caption2)
-                Text("Saving to: \(folderManager.savedFolderName ?? "Ask on first convert")")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button("Change") {
-                    folderManager.promptForOutputFolder()
-                }
-                .buttonStyle(.plain)
-            }
-            .font(.caption2)
-            .foregroundStyle(Theme.creamLight.opacity(0.60))
-            .padding(.top, 8)
-            .padding(.horizontal, Theme.outerPadding)
-            .padding(.bottom, 24)
         }
+        .padding(.horizontal, Theme.outerPadding)
         .animation(
-            reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.85),
+            reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.85),
             value: vm.wantsShrink
         )
     }
 }
 
-// MARK: - Preview Card
+// MARK: - Preview Card (356 × 300, 28 pt radius, no border)
 
 private struct PreviewCardView: View {
     @EnvironmentObject var vm: DropViewModel
-    let secondaryLine: String
-    var chipNamespace: Namespace.ID
 
-    private var reduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let dimmed: Bool
+    let showSizeAndPillInside: Bool
+    let showSuccessCheck: Bool
+
+    private var isAudio: Bool {
+        vm.currentFile?.utType.conforms(to: .audio) ?? false
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Main glass card
-            VStack(spacing: 0) {
-                // ── Top preview area ──────────────────────────────────────────
-                ZStack(alignment: .top) {
-                    previewOrAudioContent
-                        .padding(12)
-
-                    // X button (top-left, calls vm.reset())
-                    HStack {
-                        closeButton
-                        Spacer()
-                        typeBadge
-                    }
-                    .padding(12)
+            // Card content
+            Group {
+                if let file = vm.currentFile, isAudio {
+                    AudioPlayerCard(playerVM: vm.audioPlayer)
+                        .id(file.url)
+                } else {
+                    edgeToEdgeThumbnail
                 }
+            }
+            .opacity(dimmed ? 0.45 : 1.0)
 
-                // ── Size line + dimension pill ────────────────────────────────
-                VStack(spacing: 8) {
-                    sizeLine
-                    if let dimStr = dimensionString {
-                        dimensionPill(dimStr)
-                    }
+            // Bottom gradient fade + Size line & dimension pill (non-audio)
+            if showSizeAndPillInside {
+                VStack(spacing: 6) {
+                    SizeAndDimensionBlock(showSuccessCheck: showSuccessCheck)
                 }
-                .padding(.vertical, 16)
                 .padding(.horizontal, 20)
-                // Extra bottom space so overlapping chips don't cover the pill
-                .padding(.bottom, Theme.chipOverlap)
+                .padding(.top, 36)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
+                .background(
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.62), .black.opacity(0.84)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .opacity(dimmed ? 0.45 : 1.0)
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
+
+            // Top-left X button & top-right type badge
+            VStack {
+                HStack {
+                    closeButton
+                    Spacer()
+                    typeBadge
+                }
+                .padding(14)
+                Spacer()
             }
-            .shadow(color: .black.opacity(0.40), radius: 24, y: 12)
+        }
+        .frame(width: Theme.cardWidth, height: Theme.cardHeight)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .shadow(color: .black.opacity(0.42), radius: 24, y: 12)
+    }
+
+    @ViewBuilder
+    private var edgeToEdgeThumbnail: some View {
+        if let file = vm.currentFile, let thumb = file.thumbnail {
+            Image(nsImage: thumb)
+                .resizable()
+                .scaledToFill()
+                .frame(width: Theme.cardWidth, height: Theme.cardHeight)
+                .clipped()
+        } else {
+            ZStack {
+                Color.black.opacity(0.28)
+                Image(systemName: vm.currentFile?.category.sfSymbol ?? "doc")
+                    .font(.system(size: 52, weight: .light))
+                    .foregroundStyle(Theme.creamLight.opacity(0.45))
+            }
+            .frame(width: Theme.cardWidth, height: Theme.cardHeight)
         }
     }
 
-    // MARK: Close button (glass circle, X icon)
     private var closeButton: some View {
         Button {
             vm.reset()
@@ -543,9 +506,6 @@ private struct PreviewCardView: View {
                 Circle()
                     .fill(.ultraThinMaterial)
                     .frame(width: 32, height: 32)
-                    .overlay {
-                        Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                    }
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.creamLight)
@@ -556,115 +516,79 @@ private struct PreviewCardView: View {
         .help("Choose another file")
     }
 
-    // MARK: Type badge (glass rounded square, SF Symbol)
     private var typeBadge: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(.ultraThinMaterial)
                 .frame(width: 32, height: 32)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                }
-            Image(systemName: vm.currentFile?.category.sfSymbol ?? "doc")
+            Image(systemName: typeBadgeSymbol)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Theme.creamLight)
         }
     }
 
-    // MARK: Preview or audio content
-    @ViewBuilder
-    private var previewOrAudioContent: some View {
-        if let file = vm.currentFile, file.utType.conforms(to: .audio) {
-            // Audio: embed the player card content (without its outer container)
-            AudioPlayerCard(
-                file: file,
-                secondaryLine: secondaryLine,
-                isCalculatingEstimate: vm.isCalculatingEstimate,
-                estimateSummaryText: vm.estimateSummaryText,
-                playerVM: vm.audioPlayer
+    private var typeBadgeSymbol: String {
+        switch vm.currentFile?.category {
+        case .image:       return "photo"
+        case .pdf:         return "doc.richtext"
+        case .audio:       return "waveform"
+        case .video:       return "film"
+        case .unsupported, .none: return "doc"
+        }
+    }
+}
+
+// MARK: - Size Line + Dimension Pill
+
+private struct SizeAndDimensionBlock: View {
+    @EnvironmentObject var vm: DropViewModel
+    let showSuccessCheck: Bool
+
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Text(vm.originalSizeString)
+                    .foregroundStyle(Theme.coral)
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.creamLight.opacity(0.60))
+
+                if vm.isCalculatingEstimate && vm.phase == .details {
+                    Text("—")
+                        .modifier(ShimmerModifier())
+                        .foregroundStyle(Theme.creamLight.opacity(0.60))
+                } else {
+                    Text(vm.estimatedOutputSizeString)
+                        .foregroundStyle(Theme.amber)
+                        .contentTransition(.numericText())
+                }
+
+                if showSuccessCheck {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.creamLight)
+                }
+            }
+            .font(Theme.sizeLabelFont)
+            .animation(
+                reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.4, dampingFraction: 0.85),
+                value: vm.estimateSummaryText
             )
-            .id(file.url)
-        } else {
-            // Image / PDF / Video: thumbnail
-            thumbnailView
-        }
-    }
 
-    @ViewBuilder
-    private var thumbnailView: some View {
-        if let file = vm.currentFile {
-            Group {
-                if let thumb = file.thumbnail {
-                    Image(nsImage: thumb)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 200)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.previewRadius, style: .continuous))
-                } else {
-                    RoundedRectangle(cornerRadius: Theme.previewRadius, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 200)
-                        .overlay {
-                            Image(systemName: file.category.sfSymbol)
-                                .font(.system(size: 48))
-                                .foregroundStyle(Theme.creamLight.opacity(0.55))
-                        }
-                }
-            }
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
-        }
-    }
-
-    // MARK: Size line "4.3MB → 887KB"
-    @ViewBuilder
-    private var sizeLine: some View {
-        HStack(spacing: 10) {
-            // Original size — coral gradient
-            Text(vm.originalSizeString)
-                .foregroundStyle(Theme.coralGradient)
-
-            Image(systemName: "arrow.right")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Theme.creamLight.opacity(0.55))
-
-            // Estimated / output size — amber gradient (or cream if larger)
-            if vm.isCalculatingEstimate {
-                Text("—")
-                    .modifier(ShimmerModifier())
-                    .foregroundStyle(Theme.creamLight.opacity(0.6))
-            } else {
-                let str = vm.estimatedOutputSizeString
-                if vm.estimateIsLarger {
-                    Text(str)
-                        .foregroundStyle(Theme.creamLight.opacity(0.75))
-                        .contentTransition(.numericText())
-                } else {
-                    Text(str)
-                        .foregroundStyle(Theme.amberGradient)
-                        .contentTransition(.numericText())
-                }
+            if let dim = dimensionString {
+                Text(dim)
+                    .font(Theme.captionFont)
+                    .foregroundStyle(Theme.creamLight)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Theme.dimensionPillBg, in: Capsule())
             }
         }
-        .font(Theme.sizeLabelFont)
-        .animation(
-            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                ? .easeInOut(duration: 0.25)
-                : .spring(response: 0.4, dampingFraction: 0.85),
-            value: vm.estimateSummaryText
-        )
-    }
-
-    // MARK: Dimension pill
-    private func dimensionPill(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.pillFont)
-            .foregroundStyle(Theme.creamLight)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(Theme.dimensionPillBg, in: Capsule())
     }
 
     private var dimensionString: String? {
@@ -707,7 +631,7 @@ private struct PreviewCardView: View {
     }
 }
 
-// MARK: - Format Chips Row
+// MARK: - Format Chips Row (floating, centered, horizontal scroll + edge fade)
 
 private struct FormatChipsRow: View {
     @EnvironmentObject var vm: DropViewModel
@@ -719,129 +643,202 @@ private struct FormatChipsRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: Theme.chipGap) {
                 if let file = vm.currentFile {
                     switch file.category {
                     case .image:
                         ForEach(vm.availableImageFormats) { fmt in
-                            let isCurrent = (vm.currentImageSourceFormat == fmt)
                             formatChip(
                                 title:      fmt.rawValue,
-                                isDot:      isCurrent,
                                 isSelected: vm.selectedImageFormat == fmt
                             ) { vm.selectedImageFormat = fmt }
                         }
                     case .pdf:
                         ForEach(vm.availablePDFFormats) { fmt in
-                            formatChip(title: fmt.rawValue, isDot: false,
-                                       isSelected: vm.selectedPDFFormat == fmt)
-                            { vm.selectedPDFFormat = fmt }
+                            formatChip(
+                                title:      fmt.rawValue,
+                                isSelected: vm.selectedPDFFormat == fmt
+                            ) { vm.selectedPDFFormat = fmt }
                         }
                     case .audio:
                         ForEach(vm.availableAudioFormats) { fmt in
-                            formatChip(title: fmt.rawValue, isDot: false,
-                                       isSelected: vm.selectedAudioFormat == fmt)
-                            { vm.selectedAudioFormat = fmt }
+                            formatChip(
+                                title:      fmt.rawValue,
+                                isSelected: vm.selectedAudioFormat == fmt
+                            ) { vm.selectedAudioFormat = fmt }
                         }
                     case .video:
                         ForEach(vm.availableVideoFormats) { fmt in
-                            formatChip(title: fmt.rawValue, isDot: false,
-                                       isSelected: vm.selectedVideoFormat == fmt)
-                            { vm.selectedVideoFormat = fmt }
+                            formatChip(
+                                title:      fmt.rawValue,
+                                isSelected: vm.selectedVideoFormat == fmt
+                            ) { vm.selectedVideoFormat = fmt }
                         }
                     case .unsupported:
                         EmptyView()
                     }
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(minWidth: Theme.cardWidth)
         }
-        .frame(height: 44)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.30), radius: 10, y: 4)
+        .frame(width: Theme.cardWidth, height: Theme.chipHeight)
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.03),
+                    .init(color: .black, location: 0.97),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 
     @ViewBuilder
-    private func formatChip(title: String, isDot: Bool, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func formatChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.82)) {
                 action()
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(Theme.chipFont.weight(isSelected ? .semibold : .medium))
-                if isDot {
-                    Circle()
-                        .frame(width: 4, height: 4)
-                        .opacity(0.7)
+            Text(title)
+                .font(Theme.buttonFont.weight(isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? Theme.creamLight : Theme.espressoText)
+                .padding(.horizontal, 14)
+                .frame(height: Theme.chipHeight)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(Theme.chipSelectedFill)
+                            .matchedGeometryEffect(id: "formatChip", in: chipNamespace)
+                    } else {
+                        Capsule()
+                            .fill(Theme.chipUnselectedFill)
+                    }
                 }
-            }
-            .foregroundStyle(isSelected ? Theme.creamLight : Theme.espressoText.opacity(0.85))
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background {
-                if isSelected {
-                    Capsule()
-                        .fill(Theme.chipSelectedFill)
-                        .matchedGeometryEffect(id: "formatChip", in: chipNamespace)
-                } else {
-                    Capsule()
-                        .fill(Theme.chipUnselectedFill)
-                }
-            }
+                .shadow(color: .black.opacity(0.22), radius: 6, y: 3)
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Target Size Bar
+// MARK: - Convert Circle Button (56 pt cream circle + Shift chevron)
 
-private struct TargetSizeBarView: View {
-    @EnvironmentObject var vm: DropViewModel
+private struct ConvertCircleButton: View {
+    let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                TextField("Target size", text: $vm.targetSizeText)
-                    .textFieldStyle(.plain)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.creamLight)
-                    .frame(maxWidth: .infinity)
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(Theme.creamGradient)
+                    .frame(width: 56, height: 56)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
 
-                Picker("", selection: $vm.targetSizeUnit) {
-                    ForEach(TargetSizeUnit.allCases) { unit in
-                        Text(unit.rawValue).tag(unit)
+                ShiftChevronShape()
+                    .stroke(
+                        Theme.espressoText,
+                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                    )
+                    .frame(width: 14, height: 22)
+                    .offset(x: 2)
+            }
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.return, modifiers: .command)
+        .help("Convert (⌘↩)")
+    }
+}
+
+private struct ShiftChevronShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        return path
+    }
+}
+
+// MARK: - Resize Section (hidden behind "Resize" link by default)
+
+private struct ResizeSectionView: View {
+    @EnvironmentObject var vm: DropViewModel
+
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    var body: some View {
+        if vm.wantsShrink {
+            VStack(spacing: 6) {
+                HStack(spacing: 10) {
+                    TextField("Target size", text: $vm.targetSizeText)
+                        .textFieldStyle(.plain)
+                        .font(Theme.buttonFont.monospacedDigit())
+                        .foregroundStyle(Theme.creamLight)
+                        .frame(maxWidth: .infinity)
+
+                    Picker("", selection: $vm.targetSizeUnit) {
+                        ForEach(TargetSizeUnit.allCases) { unit in
+                            Text(unit.rawValue).tag(unit)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 140)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.creamLight.opacity(0.20), lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.20), radius: 8, y: 3)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 126)
 
-            if let hint = vm.estimateHintText {
-                Text(hint)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.creamLight.opacity(0.78))
-                    .padding(.horizontal, 4)
+                    Button {
+                        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.85)) {
+                            vm.wantsShrink = false
+                            vm.targetSizeText = ""
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.creamLight.opacity(0.65))
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove target size")
+                }
+                .padding(.horizontal, 16)
+                .frame(width: 300, height: 48)
+                .background(.ultraThinMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+
+                if let hint = vm.estimateHintText {
+                    Text(hint)
+                        .font(Theme.captionFont)
+                        .foregroundStyle(Theme.creamLight.opacity(0.60))
+                        .lineLimit(1)
+                }
             }
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+        } else {
+            Button {
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.85)) {
+                    vm.wantsShrink = true
+                }
+            } label: {
+                Text("Resize")
+                    .font(Theme.buttonFont)
+                    .foregroundStyle(Theme.creamLight.opacity(0.60))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .transition(.opacity)
         }
     }
 }
 
-// MARK: - STATE 4: CONVERTING & DONE (440 × 460)
+// MARK: - STATE 4: CONVERTING, DONE & FAILED (420 × 520)
 
 private struct ConvertingAndDoneView: View {
     @EnvironmentObject var vm: DropViewModel
@@ -856,165 +853,144 @@ private struct ConvertingAndDoneView: View {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
+    private var isAudio: Bool {
+        vm.currentFile?.utType.conforms(to: .audio) ?? false
+    }
+
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
+        VStack(spacing: 0) {
+            Spacer(minLength: 36)
 
-            // Symbol card
-            VStack(spacing: 18) {
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0,
-                                        paused: vm.phase != .converting || reduceMotion)) { timeline in
-                    let activeRotation: Double = {
-                        if vm.phase == .converting && !reduceMotion {
-                            let elapsed = timeline.date.timeIntervalSince(spinStartDate)
-                            return (elapsed * 180.0).truncatingRemainder(dividingBy: 360.0)
-                        }
-                        return settledRotation
-                    }()
-
-                    ShiftSymbol(
-                        ringRotation:         activeRotation,
-                        arrowOffset:          0,
-                        arrowScale:           arrowScale,
-                        ringScale:            ringScale,
-                        glow:                 glow,
-                        isSuccessCheck:       vm.phase == .done,
-                        determinateProgress:  vm.phase == .converting ? vm.conversionProgress : nil
-                    )
-                    .frame(width: 108, height: 108)
-                }
+            // Same 356 × 300 card with state overlay
+            ZStack {
+                PreviewCardView(
+                    dimmed: vm.phase == .converting || vm.phase.isFailed,
+                    showSizeAndPillInside: vm.phase == .done && !isAudio,
+                    showSuccessCheck: vm.phase == .done
+                )
+                .allowsHitTesting(vm.phase == .done)
 
                 if vm.phase == .converting {
-                    VStack(spacing: 8) {
-                        Text("Converting…")
-                            .font(.headline)
-                            .foregroundStyle(Theme.creamLight)
+                    VStack(spacing: 12) {
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0,
+                                                paused: vm.phase != .converting || reduceMotion)) { timeline in
+                            let activeRotation: Double = {
+                                if vm.phase == .converting && !reduceMotion {
+                                    let elapsed = timeline.date.timeIntervalSince(spinStartDate)
+                                    return (elapsed * 180.0).truncatingRemainder(dividingBy: 360.0)
+                                }
+                                return settledRotation
+                            }()
+
+                            ShiftSymbol(
+                                ringRotation:         activeRotation,
+                                arrowOffset:          0,
+                                arrowScale:           arrowScale,
+                                ringScale:            ringScale,
+                                glow:                 glow,
+                                isSuccessCheck:       false,
+                                determinateProgress:  vm.conversionProgress
+                            )
+                            .frame(width: 108, height: 108)
+                        }
 
                         if let p = vm.conversionProgress {
                             Text("\(Int(p * 100))%")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(Theme.creamLight.opacity(0.75))
-                        } else {
-                            ProgressView().controlSize(.small)
+                                .font(Theme.captionFont)
+                                .foregroundStyle(Theme.creamLight.opacity(0.85))
                         }
-                    }
-                } else if vm.phase == .done {
-                    VStack(spacing: 8) {
-                        Text(vm.outputURL?.lastPathComponent ?? "Done")
-                            .font(.headline)
-                            .foregroundStyle(Theme.creamLight)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-
-                        sizeComparisonText
                     }
                 } else if vm.phase.isFailed {
                     Text(vm.phase.failureMessage ?? "Conversion failed")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.creamLight.opacity(0.88))
+                        .font(Theme.buttonFont)
+                        .foregroundStyle(Theme.creamLight)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 24)
                 }
             }
-            .padding(28)
-            .frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.20), lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
-            .padding(.horizontal, Theme.outerPadding)
 
-            // Action buttons
+            if vm.phase == .done && isAudio {
+                SizeAndDimensionBlock(showSuccessCheck: true)
+                    .padding(.top, 16)
+            }
+
+            Spacer(minLength: 20)
+
+            // Bottom action area per state
             if vm.phase == .done {
-                VStack(spacing: 12) {
+                VStack(spacing: 16) {
                     HStack(spacing: 12) {
                         Button {
                             vm.showInFinder()
                         } label: {
-                            Label("Show in Finder", systemImage: "folder")
-                                .font(.subheadline.weight(.medium))
+                            Text("Show in Finder")
+                                .font(Theme.buttonFont.weight(.medium))
                                 .foregroundStyle(Theme.creamLight)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 44)
+                                .padding(.horizontal, 20)
+                                .frame(height: 40)
                                 .background(.ultraThinMaterial, in: Capsule())
-                                .overlay {
-                                    Capsule().strokeBorder(Theme.creamLight.opacity(0.22), lineWidth: 1)
-                                }
                         }
                         .buttonStyle(.plain)
 
                         Button {
                             vm.openOutput()
                         } label: {
-                            Label("Open", systemImage: "arrow.up.right.square")
-                                .font(.subheadline.weight(.semibold))
+                            Text("Open")
+                                .font(Theme.buttonFont.weight(.semibold))
                                 .foregroundStyle(Theme.espressoText)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 44)
+                                .padding(.horizontal, 24)
+                                .frame(height: 40)
                                 .background(Theme.creamGradient, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Spacer()
-
                     Button {
                         vm.reset()
                     } label: {
                         Text("Convert another")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.espressoText)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(Theme.creamLight, in: Capsule())
+                            .font(Theme.buttonFont)
+                            .foregroundStyle(Theme.creamLight.opacity(0.60))
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.escape, modifiers: [])
-                }
 
-                if let openError = vm.openErrorMessage {
-                    Text(openError)
-                        .font(.caption)
-                        .foregroundStyle(Color.red.opacity(0.95))
-                        .multilineTextAlignment(.center)
+                    if let openError = vm.openErrorMessage {
+                        Text(openError)
+                            .font(Theme.captionFont)
+                            .foregroundStyle(Theme.coral)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             } else if vm.phase.isFailed {
-                HStack(spacing: 12) {
-                    Button {
-                        vm.reset()
-                    } label: {
-                        Text("Convert another")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.creamLight)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.escape, modifiers: [])
-
-                    Spacer()
-
+                VStack(spacing: 16) {
                     Button {
                         vm.startConversion()
                     } label: {
-                        Label("Try again", systemImage: "arrow.clockwise")
-                            .font(.subheadline.weight(.semibold))
+                        Text("Try again")
+                            .font(Theme.buttonFont.weight(.semibold))
                             .foregroundStyle(Theme.espressoText)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 9)
-                            .background(Theme.creamLight, in: Capsule())
+                            .padding(.horizontal, 24)
+                            .frame(height: 40)
+                            .background(Theme.creamGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
+
+                    Button {
+                        vm.reset()
+                    } label: {
+                        Text("Convert another")
+                            .font(Theme.buttonFont)
+                            .foregroundStyle(Theme.creamLight.opacity(0.60))
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.escape, modifiers: [])
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 20)
         }
         .padding(.horizontal, Theme.outerPadding)
-        .padding(.vertical, 24)
         .onAppear {
             if vm.phase == .converting { startConvertingAnimation() }
             else if vm.phase == .done  { lockIntoSuccess() }
@@ -1023,31 +999,6 @@ private struct ConvertingAndDoneView: View {
             if newPhase == .done            { lockIntoSuccess() }
             else if newPhase == .converting { startConvertingAnimation() }
             else if newPhase.isFailed       { stopOnFailure() }
-        }
-    }
-
-    @ViewBuilder
-    private var sizeComparisonText: some View {
-        let origBytes = vm.currentFile?.fileSizeBytes ?? 0
-        let origStr   = SizeEstimator.formattedSize(origBytes)
-        let finalStr  = vm.outputFileSizeBytes.map(SizeEstimator.formattedSize) ?? "—"
-
-        VStack(spacing: 4) {
-            Text("\(origStr) → \(finalStr)")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.creamLight.opacity(0.88))
-
-            if let targetBytes = vm.lastTargetBytes {
-                Text("Target was \(SizeEstimator.formattedSize(targetBytes))")
-                    .font(.caption)
-                    .foregroundStyle(Theme.creamLight.opacity(0.68))
-            }
-
-            if let hint = vm.estimateHintText {
-                Text(hint)
-                    .font(.caption2)
-                    .foregroundStyle(Theme.creamLight.opacity(0.72))
-            }
         }
     }
 

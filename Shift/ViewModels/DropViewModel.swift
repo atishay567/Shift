@@ -150,12 +150,11 @@ final class DropViewModel: ObservableObject {
         case .idle, .loading:
             return CGSize(width: 360, height: 360)
         case .details:
-            // New card-based layout heights (tuned for the restyled UI)
-            let baseHeight: CGFloat = isAudioDetails ? 800 : 730
-            let shrinkExtra: CGFloat = wantsShrink ? 76 : 0
-            return CGSize(width: 440, height: baseHeight + shrinkExtra)
+            let baseHeight: CGFloat = isAudioDetails ? 600 : 540
+            let shrinkExtra: CGFloat = wantsShrink ? 48 : 0
+            return CGSize(width: 420, height: baseHeight + shrinkExtra)
         case .converting, .done, .failed:
-            return CGSize(width: 440, height: 460)
+            return CGSize(width: 420, height: 520)
         }
     }
 

@@ -1,15 +1,9 @@
 // Views/AudioPlayerCard.swift
 // Shift
-// Audio preview & playback card shown in FileDetailsStateView for .audio files.
+// Audio preview & playback content shown inside the 356x300 preview card for .audio files.
 
 import SwiftUI
 import AppKit
-
-// MARK: - Palette (uses shared Theme tokens)
-private enum AudioCardPalette {
-    static let creamLight   = Theme.creamLight
-    static let espressoText = Theme.espressoText
-}
 
 // MARK: - Pressable Button Style (scale 0.92 on press)
 private struct ScalePressButtonStyle: ButtonStyle {
@@ -23,136 +17,111 @@ private struct ScalePressButtonStyle: ButtonStyle {
 // MARK: - AudioPlayerCard
 
 struct AudioPlayerCard: View {
-    let file: FileItem
-    let secondaryLine: String
-    let isCalculatingEstimate: Bool
-    let estimateSummaryText: String?
-
     @ObservedObject var playerVM: AudioPlayerViewModel
 
     @State private var keyMonitor: Any?
 
     var body: some View {
-        VStack(spacing: 16) {
-            // 1. Artwork area (120 x 120, 20 pt radius)
-            artworkView
+        ZStack(alignment: .bottom) {
+            // Subtle warm dark card backing
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.22),
+                    Color.black.opacity(0.42)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
 
-            // 2. File name + single caption line (type, size, duration)
-            VStack(spacing: 4) {
-                Text(file.displayName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(AudioCardPalette.creamLight)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            VStack(spacing: 0) {
+                // Upper part: Artwork (or music-note glass square)
+                Spacer(minLength: 16)
+                artworkView
+                Spacer(minLength: 12)
 
-                Text(secondaryLine)
-                    .font(.system(size: 12))
-                    .foregroundStyle(AudioCardPalette.creamLight.opacity(0.60))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+                // Lower part: on soft dark fade — thin scrubber + 1 transport row
+                VStack(spacing: 12) {
+                    if playerVM.isUnavailable {
+                        Text("Preview unavailable")
+                            .font(Theme.captionFont)
+                            .foregroundStyle(Theme.creamLight.opacity(0.60))
+                            .padding(.vertical, 16)
+                    } else {
+                        AudioScrubSlider(
+                            currentTime: $playerVM.currentTime,
+                            duration: playerVM.duration,
+                            isDragging: $playerVM.isDraggingSlider,
+                            onSeek: { newTime in
+                                playerVM.seek(to: newTime)
+                            }
+                        )
 
-            if playerVM.isUnavailable {
-                Text("Preview unavailable")
-                    .font(.caption)
-                    .foregroundStyle(AudioCardPalette.creamLight.opacity(0.60))
-                    .padding(.vertical, 8)
-            } else {
-                // 3. Scrub slider + elapsed / remaining time
-                AudioScrubSlider(
-                    currentTime: $playerVM.currentTime,
-                    duration: playerVM.duration,
-                    isDragging: $playerVM.isDraggingSlider,
-                    onSeek: { newTime in
-                        playerVM.seek(to: newTime)
-                    }
-                )
+                        ZStack {
+                            HStack(spacing: 24) {
+                                Button {
+                                    playerVM.skip(by: -10)
+                                } label: {
+                                    Image(systemName: "gobackward.10")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(Theme.creamLight.opacity(0.92))
+                                        .frame(minWidth: 32, minHeight: 32)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(ScalePressButtonStyle())
+                                .help("Back 10 seconds (Left Arrow)")
 
-                // 4 & 5. Transport controls (centered, 24 pt spacing) + speed pill on right
-                ZStack {
-                    HStack(spacing: 24) {
-                        Button {
-                            playerVM.skip(by: -10)
-                        } label: {
-                            Image(systemName: "gobackward.10")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(AudioCardPalette.creamLight.opacity(0.92))
-                                .frame(minWidth: 36, minHeight: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(ScalePressButtonStyle())
-                        .help("Back 10 seconds (Left Arrow)")
+                                Button {
+                                    playerVM.togglePlay()
+                                } label: {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Theme.creamLight)
+                                            .frame(width: 44, height: 44)
+                                            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
 
-                        Button {
-                            playerVM.togglePlay()
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(AudioCardPalette.creamLight)
-                                    .frame(width: 44, height: 44)
-                                    .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+                                        Image(systemName: playerVM.isPlaying ? "pause.fill" : "play.fill")
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(Theme.espressoText)
+                                            .offset(x: playerVM.isPlaying ? 0 : 1)
+                                            .contentTransition(.symbolEffect(.replace))
+                                    }
+                                }
+                                .buttonStyle(ScalePressButtonStyle())
+                                .help(playerVM.isPlaying ? "Pause (Space)" : "Play (Space)")
 
-                                Image(systemName: playerVM.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(AudioCardPalette.espressoText)
-                                    .offset(x: playerVM.isPlaying ? 0 : 1)
-                                    .contentTransition(.symbolEffect(.replace))
+                                Button {
+                                    playerVM.skip(by: 10)
+                                } label: {
+                                    Image(systemName: "goforward.10")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(Theme.creamLight.opacity(0.92))
+                                        .frame(minWidth: 32, minHeight: 32)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(ScalePressButtonStyle())
+                                .help("Forward 10 seconds (Right Arrow)")
+                            }
+
+                            HStack {
+                                Spacer()
+                                speedMenu
                             }
                         }
-                        .buttonStyle(ScalePressButtonStyle())
-                        .help(playerVM.isPlaying ? "Pause (Space)" : "Play (Space)")
-
-                        Button {
-                            playerVM.skip(by: 10)
-                        } label: {
-                            Image(systemName: "goforward.10")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(AudioCardPalette.creamLight.opacity(0.92))
-                                .frame(minWidth: 36, minHeight: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(ScalePressButtonStyle())
-                        .help("Forward 10 seconds (Right Arrow)")
-                    }
-
-                    // Playback speed pill pinned to the right edge of the row
-                    HStack {
-                        Spacer()
-                        speedMenu
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 22)
+                .background(
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.55), .black.opacity(0.75)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
-
-            // Live estimated output size line
-            HStack(spacing: 6) {
-                if isCalculatingEstimate {
-                    ProgressView().controlSize(.mini)
-                    Text("Calculating…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(AudioCardPalette.creamLight.opacity(0.75))
-                } else if let summary = estimateSummaryText {
-                    Text(summary)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AudioCardPalette.creamLight.opacity(0.88))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                } else {
-                    Text(file.typeDescription)
-                        .font(.system(size: 12))
-                        .foregroundStyle(AudioCardPalette.creamLight.opacity(0.60))
-                }
-            }
-            .frame(height: 18)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-        .padding(.horizontal, 20)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(AudioCardPalette.creamLight.opacity(0.16), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             installKeyMonitor()
         }
@@ -170,20 +139,16 @@ struct AudioPlayerCard: View {
                 Image(nsImage: artwork)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 120, height: 120)
+                    .frame(width: 112, height: 112)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             } else {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
-                    .frame(width: 120, height: 120)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(AudioCardPalette.creamLight.opacity(0.16), lineWidth: 1)
-                    }
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 112, height: 112)
                     .overlay {
                         Image(systemName: "music.note")
-                            .font(.system(size: 38, weight: .medium))
-                            .foregroundStyle(AudioCardPalette.creamLight.opacity(0.82))
+                            .font(.system(size: 36, weight: .medium))
+                            .foregroundStyle(Theme.creamLight.opacity(0.85))
                     }
             }
         }
@@ -208,42 +173,31 @@ struct AudioPlayerCard: View {
             }
         } label: {
             Text(AudioPlayerViewModel.formatRate(playerVM.selectedRate))
-                .font(.caption.weight(.semibold).monospacedDigit())
+                .font(Theme.captionFont.weight(.semibold))
                 .foregroundStyle(
                     abs(playerVM.selectedRate - 1.0) > 0.01
-                        ? AudioCardPalette.creamLight
-                        : AudioCardPalette.creamLight.opacity(0.85)
+                        ? Theme.creamLight
+                        : Theme.creamLight.opacity(0.75)
                 )
-                .padding(.horizontal, 10)
-                .frame(minWidth: 36, minHeight: 28)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(
-                        abs(playerVM.selectedRate - 1.0) > 0.01
-                            ? AudioCardPalette.creamLight.opacity(0.45)
-                            : AudioCardPalette.creamLight.opacity(0.20),
-                        lineWidth: 1
-                    )
-                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
-        .disabled(!playerVM.isReadyToPlay)
         .help("Playback speed")
     }
 
-    // MARK: - Keyboard Shortcuts (Space, Left, Right)
+    // MARK: - Keyboard Shortcuts (Space, Left/Right Arrows)
 
     private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
+        removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            // Ignore when a text field / NSTextView is focused
-            if NSApp.keyWindow?.firstResponder is NSTextView {
+            if let responder = NSApp.keyWindow?.firstResponder,
+               responder is NSTextView || responder is NSText {
                 return event
             }
             guard !playerVM.isUnavailable else { return event }
-            // Ignore if command/control/option modifiers are held
             let mods = event.modifierFlags.intersection([.command, .control, .option])
             guard mods.isEmpty else { return event }
 
@@ -305,33 +259,30 @@ private struct AudioScrubSlider: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             GeometryReader { geo in
                 let width = max(1, geo.size.width)
                 let thumbDiameter: CGFloat = (isDragging || isHovering) ? 14 : 10
                 let fillWidth = max(0, min(width, width * progress))
 
                 ZStack(alignment: .leading) {
-                    // Track background
                     Capsule()
-                        .fill(Color.white.opacity(0.16))
+                        .fill(Color.white.opacity(0.18))
                         .frame(height: 4)
 
-                    // Cream progress fill
                     Capsule()
-                        .fill(AudioCardPalette.creamLight)
+                        .fill(Theme.creamLight)
                         .frame(width: fillWidth, height: 4)
 
-                    // Round thumb
                     Circle()
-                        .fill(AudioCardPalette.creamLight)
+                        .fill(Theme.creamLight)
                         .frame(width: thumbDiameter, height: thumbDiameter)
                         .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
                         .offset(x: max(0, min(width - thumbDiameter, fillWidth - thumbDiameter / 2)))
                         .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isHovering)
                         .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isDragging)
                 }
-                .frame(height: 20)
+                .frame(height: 18)
                 .contentShape(Rectangle())
                 .onHover { hovering in
                     isHovering = hovering
@@ -355,15 +306,15 @@ private struct AudioScrubSlider: View {
                         }
                 )
             }
-            .frame(height: 20)
+            .frame(height: 18)
 
             HStack {
                 Text(AudioPlayerViewModel.formatTime(displayedTime))
                 Spacer()
                 Text("-\(AudioPlayerViewModel.formatTime(remainingTime))")
             }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(AudioCardPalette.creamLight.opacity(0.65))
+            .font(Theme.captionFont)
+            .foregroundStyle(Theme.creamLight.opacity(0.60))
         }
     }
 }
