@@ -7,7 +7,7 @@ import Foundation
 import PDFKit
 import os
 
-private let targetLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app", category: "TargetSize")
+private nonisolated let targetLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app", category: "TargetSize")
 
 // MARK: - Unit
 enum TargetSizeUnit: String, CaseIterable, Identifiable, Sendable {
@@ -36,7 +36,7 @@ struct TargetSizePlan: Sendable {
 }
 
 // MARK: - TargetSizeHelper
-enum TargetSizeHelper {
+nonisolated enum TargetSizeHelper {
 
     private static let maxTotalIterations = 10
     private static let maxSearchSeconds: Double = 20.0

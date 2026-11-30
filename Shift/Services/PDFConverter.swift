@@ -150,7 +150,7 @@ final class PDFConverter: Converter {
         Self.renderPDFPage(page, size: size)
     }
 
-    static func renderPDFPage(_ page: PDFPage, size: CGSize) -> CGImage? {
+    nonisolated static func renderPDFPage(_ page: PDFPage, size: CGSize) -> CGImage? {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil,
@@ -271,7 +271,7 @@ final class PDFConverter: Converter {
     }
 
     /// Shared PDF compression encoder (used by both TargetSizeHelper and real conversion).
-    static func encodeCompressedPDFData(
+    nonisolated static func encodeCompressedPDFData(
         doc: PDFDocument,
         scale: CGFloat,
         jpegQuality: Double,
@@ -310,7 +310,7 @@ final class PDFConverter: Converter {
         return mutableData as Data
     }
 
-    private static func jpegCompressedImage(_ image: CGImage, quality: Double) -> CGImage? {
+    private nonisolated static func jpegCompressedImage(_ image: CGImage, quality: Double) -> CGImage? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
             return nil

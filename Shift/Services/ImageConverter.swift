@@ -59,7 +59,7 @@ final class ImageConverter: Converter {
 
     /// Encodes the input image in memory using the exact same ImageIO CGImageDestination,
     /// format, quality, resize, and metadata-stripping settings as the real conversion.
-    static func encodeImageData(
+    nonisolated static func encodeImageData(
         input: URL,
         options: ActionOptions,
         maxEstimatePixelDimension: Int? = nil
@@ -133,7 +133,7 @@ final class ImageConverter: Converter {
     }
 
     /// Estimates the exact encoded output size in bytes using the shared ImageIO encoding path.
-    static func estimateEncodedSize(input: URL, options: ActionOptions) throws -> Int64 {
+    nonisolated static func estimateEncodedSize(input: URL, options: ActionOptions) throws -> Int64 {
         // Only downsample for speed if the image is huge (> 6000 px on its longest side).
         let encoded = try encodeImageData(input: input, options: options, maxEstimatePixelDimension: 6000)
         return Int64(encoded.data.count)
@@ -141,7 +141,7 @@ final class ImageConverter: Converter {
 
     // MARK: - Helpers
 
-    private static func loadCGImage(
+    private nonisolated static func loadCGImage(
         from source: CGImageSource,
         metadata: [CFString: Any]?,
         maxDimension: Int?
@@ -166,7 +166,7 @@ final class ImageConverter: Converter {
         return cgImage
     }
 
-    static func imageFormat(for url: URL) -> ImageFormat {
+    nonisolated static func imageFormat(for url: URL) -> ImageFormat {
         let ext = url.pathExtension.lowercased()
         switch ext {
         case "jpg", "jpeg":  return .jpeg
@@ -178,7 +178,7 @@ final class ImageConverter: Converter {
         }
     }
 
-    private static func resize(_ image: CGImage, mode: ResizeMode, value: Double) throws -> CGImage {
+    private nonisolated static func resize(_ image: CGImage, mode: ResizeMode, value: Double) throws -> CGImage {
         let origW = Double(image.width)
         let origH = Double(image.height)
         var newW: Int

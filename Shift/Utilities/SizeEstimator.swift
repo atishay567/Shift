@@ -4,7 +4,7 @@
 
 import Foundation
 
-enum SizeEstimator {
+nonisolated enum SizeEstimator {
 
     static func formattedSize(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)

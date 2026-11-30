@@ -8,7 +8,7 @@ import CoreGraphics
 
 // MARK: - Keys
 
-enum SettingsKeys {
+nonisolated enum SettingsKeys {
     // General
     static let playCompletionSound  = "playCompletionSound"
     static let hapticFeedback       = "hapticFeedback"
@@ -41,7 +41,7 @@ enum SettingsKeys {
 
 // MARK: - Enumerations stored as raw string values
 
-enum CardPosition: String, CaseIterable, Identifiable {
+nonisolated enum CardPosition: String, CaseIterable, Identifiable {
     case rightEdge      = "Right edge"
     case leftEdge       = "Left edge"
     case bottomCenter   = "Bottom center"
@@ -50,7 +50,7 @@ enum CardPosition: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum AutoCloseDuration: String, CaseIterable, Identifiable {
+nonisolated enum AutoCloseDuration: String, CaseIterable, Identifiable {
     case never     = "Never"
     case after5    = "After 5 seconds"
     case after15   = "After 15 seconds"
@@ -68,7 +68,7 @@ enum AutoCloseDuration: String, CaseIterable, Identifiable {
     }
 }
 
-enum PDFCompression: String, CaseIterable, Identifiable {
+nonisolated enum PDFCompression: String, CaseIterable, Identifiable {
     case balanced = "Balanced"
     case smaller  = "Smaller"
     case maximum  = "Maximum"
@@ -89,7 +89,7 @@ enum PDFCompression: String, CaseIterable, Identifiable {
 
 /// Non-view code (converters, controllers) reads settings via these static computed properties.
 /// They always reflect the current UserDefaults value and the documented default.
-enum AppSettings {
+nonisolated enum AppSettings {
 
     // MARK: General
     static var playCompletionSound: Bool {

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 import AppKit
 import os
 
-private let shiftLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app", category: "ShiftVM")
+private nonisolated let shiftLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app", category: "ShiftVM")
 
 // MARK: - App Phase
 enum AppPhase: Equatable {

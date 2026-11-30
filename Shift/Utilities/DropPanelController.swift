@@ -205,8 +205,9 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().setFrame(targetFrame, display: true)
             } completionHandler: { [weak self] in
+                let weakSelf = self
                 Task { @MainActor in
-                    self?.isProgrammaticFrameChange = false
+                    weakSelf?.isProgrammaticFrameChange = false
                 }
             }
         }
@@ -244,11 +245,12 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 0.0
         } completionHandler: { [weak self] in
+            let weakSelf = self
             Task { @MainActor in
-                guard let self else { return }
-                if !self.isVisible {
-                    self.panel.orderOut(nil)
-                    self.panel.alphaValue = 1.0
+                guard let weakSelf else { return }
+                if !weakSelf.isVisible {
+                    weakSelf.panel.orderOut(nil)
+                    weakSelf.panel.alphaValue = 1.0
                 }
             }
         }
