@@ -94,6 +94,8 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
     func showForDrag(atCursor: Bool) {
         cancelScheduledHide()
         vm?.showFirstLaunchCaption = false
+        vm?.isDragSessionCard = true
+        vm?.showReleaseToDropHint = atCursor
         mode = .drag
 
         let size = vm?.targetWindowSize ?? currentSize
@@ -111,6 +113,8 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
     func showManual() {
         cancelScheduledHide()
         vm?.showFirstLaunchCaption = false
+        vm?.isDragSessionCard = false
+        vm?.showReleaseToDropHint = false
         mode = .manual
 
         if isVisible {
@@ -136,6 +140,8 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
     func showFirstLaunchHint() {
         cancelScheduledHide()
         vm?.showFirstLaunchCaption = true
+        vm?.isDragSessionCard = false
+        vm?.showReleaseToDropHint = false
         mode = .firstLaunch
 
         let size = vm?.targetWindowSize ?? currentSize
@@ -181,6 +187,7 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
 
     func jumpToCursor() {
         guard isVisible else { return }
+        vm?.showReleaseToDropHint = true
         let size = panel.frame.size
         let cursor = NSEvent.mouseLocation
         let screen = screen(containing: cursor)
@@ -215,6 +222,8 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
         mode = .hidden
         vm?.audioPlayer.stopAndRelease()
         vm?.showFirstLaunchCaption = false
+        vm?.isDragSessionCard = false
+        vm?.showReleaseToDropHint = false
 
         guard isVisible else {
             panel.orderOut(nil)

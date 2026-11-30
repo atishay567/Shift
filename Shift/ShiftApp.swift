@@ -2,7 +2,7 @@
 // Shift
 // App entry point: menu-bar agent mode.
 // No Dock icon (LSUIElement = YES in build settings).
-// A floating DropPanel shows on global drag or via the menu bar icon.
+// Uses an AppKit NSStatusItem owned strongly by AppDelegate.
 
 import SwiftUI
 import AppKit
@@ -22,76 +22,45 @@ struct ShiftApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        // Menu bar icon (renders ShiftSymbol as a template image)
-        MenuBarExtra {
-            AppMenu()
-                .environmentObject(appDelegate.vm)
-                .environmentObject(appDelegate.dragMonitor)
-                .environmentObject(appDelegate.panelController)
-        } label: {
-            MenuBarIconView()
-        }
-        .menuBarExtraStyle(.menu)
-
-        // Settings window (Cmd+,) — hidden from Dock/switcher because LSUIElement = YES
+        // Settings window (Cmd+,) — hidden from Dock/switcher because LSUIElement = YES.
+        // No WindowGroup and no MenuBarExtra; the menu bar icon is managed via NSStatusItem.
         Settings {
             SettingsView()
         }
     }
 }
 
-// MARK: - Menu Bar Icon
-
-/// Renders ShiftSymbol in monochrome so the OS can tint it for light/dark menu bars.
-private struct MenuBarIconView: NSViewRepresentable {
-
-    func makeNSView(context: Context) -> NSImageView {
-        let imageView = NSImageView()
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.image = Self.makeTemplateImage()
-        return imageView
-    }
-
-    func updateNSView(_ nsView: NSImageView, context: Context) {}
-
-    static func makeTemplateImage() -> NSImage {
-        let size = CGSize(width: 18, height: 18)
-        let symbolView = ShiftSymbol(isTemplateMonochrome: true)
-            .frame(width: size.width, height: size.height)
-
-        let renderer = ImageRenderer(content: symbolView)
-        renderer.scale = 2.0
-        renderer.proposedSize = .init(size)
-
-        if let cgImage = renderer.cgImage {
-            let img = NSImage(cgImage: cgImage, size: size)
-            img.isTemplate = true
-            return img
-        }
-        // Fallback to a system symbol
-        return NSImage(
-            systemSymbolName: "arrow.2.squarepath",
-            accessibilityDescription: "Shift"
-        ) ?? NSImage()
-    }
-}
-
 // MARK: - App Delegate
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Shared singletons owned by the delegate
     let vm = DropViewModel()
     private(set) lazy var panelController = DropPanelController(viewModel: vm)
     let dragMonitor = DragMonitorManager()
 
+    // Strong reference to the status item so it is never deallocated
+    private var statusItem: NSStatusItem!
+    private var statusMenu: NSMenu!
+
+    // Menu items updated in menuNeedsUpdate(_:)
+    private var showOnDragItem: NSMenuItem!
+    private var optionAtCursorItem: NSMenuItem!
+    private var escDismissItem: NSMenuItem!
+    private var enableEscItem: NSMenuItem!
+    private var onlySupportedItem: NSMenuItem!
+    private var launchAtLoginItem: NSMenuItem!
+
     private static let hasLaunchedBeforeKey = "hasLaunchedBefore"
+
+    // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Belt-and-suspenders: also set via INFOPLIST_KEY_LSUIElement in build settings
         NSApp.setActivationPolicy(.accessory)
 
-        // Wire ViewModel callbacks → panel controller
+        // Wire ViewModel callbacks -> panel controller
         vm.onAcceptDrop = { [weak self] in
             self?.panelController.promoteDragToAcceptedDrop()
         }
@@ -101,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         vm.onRequestKeyWindow = { [weak self] in
             self?.panelController.makeKeyForInput()
         }
+
+        // Create and configure the AppKit menu bar status item
+        setupStatusItem()
 
         // Start global drag + key monitoring
         dragMonitor.start(viewModel: vm, panelController: panelController)
@@ -124,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appLogger.info("AppDelegate: applicationWillTerminate, cleaned up.")
     }
 
-    // Handle files opened via Finder (Drag to Dock, Open With, etc.)
+    // Handle files opened via Finder (Open With, etc.)
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !urls.isEmpty else { return }
         panelController.showManual()
@@ -132,99 +104,275 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             vm.handleDroppedURLs(urls)
         }
     }
-}
 
-// MARK: - App Menu (SwiftUI menu shown by MenuBarExtra)
+    // MARK: - Status Item & Menu Setup
 
-struct AppMenu: View {
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.isVisible = true
 
-    @EnvironmentObject var vm: DropViewModel
-    @EnvironmentObject var panelController: DropPanelController
-    @EnvironmentObject var dragMonitor: DragMonitorManager
-
-    @AppStorage("showOnDrag")        private var showOnDrag        = true
-    @AppStorage("optionAtCursor")    private var optionAtCursor    = true
-    @AppStorage("escDismiss")        private var escDismiss        = true
-    @AppStorage("onlySupportedFiles") private var onlySupportedFiles = true
-
-    var body: some View {
-        // Primary action
-        Button("Show Shift") {
-            panelController.toggleManual()
+        let icon = makeMenuBarIcon()
+        if let button = statusItem.button {
+            button.image = icon
+            button.imagePosition = .imageOnly
+            button.toolTip = "Shift"
+            button.target = self
+            button.action = #selector(statusBarButtonClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp, .otherMouseUp])
         }
 
-        Divider()
+        statusMenu = buildStatusMenu()
 
-        // Drag-trigger preferences
-        Toggle("Show drop card when dragging a file", isOn: $showOnDrag)
-        Toggle("Option: show card at cursor", isOn: $optionAtCursor)
-
-        Toggle("Esc: dismiss card", isOn: $escDismiss)
-            .onChange(of: escDismiss) { _, _ in
-                dragMonitor.refreshInputMonitoringStatus()
-            }
-
-        if dragMonitor.needsInputMonitoringNotice {
-            Button("Enable Esc in System Settings…") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
-                    NSWorkspace.shared.open(url)
-                }
-            }
-        }
-
-        Toggle("Only show for supported files", isOn: $onlySupportedFiles)
-
-        Divider()
-
-        // Launch at login
-        LaunchAtLoginToggle()
-
-        Divider()
-
-        // Output folder
-        Button("Output Folder…") {
-            OutputFolderManager.shared.promptForOutputFolder()
-        }
-
-        // Settings window
-        Button("Settings…") {
-            // Activate so the Settings window can come to front
-            NSApp.activate(ignoringOtherApps: true)
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        }
-
-        Divider()
-
-        Button("Quit Shift") {
-            NSApp.terminate(nil)
-        }
-        .keyboardShortcut("q", modifiers: .command)
+        let hasStatusItem = (statusItem != nil)
+        let imgSize = statusItem.button?.image?.size ?? .zero
+        appLogger.info("StatusItem initialized: exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
+        print("[Shift] StatusItem exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
     }
-}
 
-// MARK: - Launch at Login Toggle
+    private func buildStatusMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.delegate = self
 
-private struct LaunchAtLoginToggle: View {
+        let showItem = NSMenuItem(title: "Show Shift", action: #selector(toggleShowShift), keyEquivalent: "")
+        showItem.target = self
+        menu.addItem(showItem)
 
-    @State private var isEnabled: Bool = false
+        menu.addItem(.separator())
 
-    var body: some View {
-        Toggle("Launch at Login", isOn: $isEnabled)
-            .onAppear {
-                isEnabled = SMAppService.mainApp.status == .enabled
+        showOnDragItem = NSMenuItem(
+            title: "Show drop card when dragging a file",
+            action: #selector(toggleShowOnDrag),
+            keyEquivalent: ""
+        )
+        showOnDragItem.target = self
+        menu.addItem(showOnDragItem)
+
+        optionAtCursorItem = NSMenuItem(
+            title: "Option: show card at cursor",
+            action: #selector(toggleOptionAtCursor),
+            keyEquivalent: ""
+        )
+        optionAtCursorItem.target = self
+        menu.addItem(optionAtCursorItem)
+
+        escDismissItem = NSMenuItem(
+            title: "Esc: dismiss card",
+            action: #selector(toggleEscDismiss),
+            keyEquivalent: ""
+        )
+        escDismissItem.target = self
+        menu.addItem(escDismissItem)
+
+        enableEscItem = NSMenuItem(
+            title: "Enable Esc in System Settings…",
+            action: #selector(openInputMonitoringSettings),
+            keyEquivalent: ""
+        )
+        enableEscItem.target = self
+        menu.addItem(enableEscItem)
+
+        onlySupportedItem = NSMenuItem(
+            title: "Only show for supported files",
+            action: #selector(toggleOnlySupportedFiles),
+            keyEquivalent: ""
+        )
+        onlySupportedItem.target = self
+        menu.addItem(onlySupportedItem)
+
+        menu.addItem(.separator())
+
+        launchAtLoginItem = NSMenuItem(
+            title: "Launch at login",
+            action: #selector(toggleLaunchAtLogin),
+            keyEquivalent: ""
+        )
+        launchAtLoginItem.target = self
+        menu.addItem(launchAtLoginItem)
+
+        menu.addItem(.separator())
+
+        let outputFolderItem = NSMenuItem(
+            title: "Output folder…",
+            action: #selector(chooseOutputFolder),
+            keyEquivalent: ""
+        )
+        outputFolderItem.target = self
+        menu.addItem(outputFolderItem)
+
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: "Quit Shift",
+            action: #selector(quitApp),
+            keyEquivalent: "q"
+        )
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        return menu
+    }
+
+    // MARK: - NSMenuDelegate
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let defaults = UserDefaults.standard
+        let showOnDrag = defaults.object(forKey: "showOnDrag") as? Bool ?? true
+        let optionAtCursor = defaults.object(forKey: "optionAtCursor") as? Bool ?? true
+        let escDismiss = defaults.object(forKey: "escDismiss") as? Bool ?? true
+        let onlySupported = defaults.object(forKey: "onlySupportedFiles") as? Bool ?? true
+
+        showOnDragItem.state = showOnDrag ? .on : .off
+        optionAtCursorItem.state = optionAtCursor ? .on : .off
+        escDismissItem.state = escDismiss ? .on : .off
+        onlySupportedItem.state = onlySupported ? .on : .off
+
+        dragMonitor.refreshInputMonitoringStatus()
+        enableEscItem.isHidden = !dragMonitor.needsInputMonitoringNotice
+
+        launchAtLoginItem.state = (SMAppService.mainApp.status == .enabled) ? .on : .off
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        // Clear menu so Option-click and middle-click continue to trigger statusBarButtonClicked
+        statusItem.menu = nil
+    }
+
+    // MARK: - Status Item Actions
+
+    @objc private func statusBarButtonClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let isMiddleClick = event?.type == .otherMouseUp
+        let isOptionClick = event?.modifierFlags.contains(.option) == true
+
+        if isMiddleClick || isOptionClick {
+            panelController.toggleManual()
+            return
+        }
+
+        statusItem.menu = statusMenu
+        statusItem.button?.performClick(nil)
+    }
+
+    @objc private func toggleShowShift() {
+        panelController.toggleManual()
+    }
+
+    @objc private func toggleShowOnDrag() {
+        let current = UserDefaults.standard.object(forKey: "showOnDrag") as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: "showOnDrag")
+    }
+
+    @objc private func toggleOptionAtCursor() {
+        let current = UserDefaults.standard.object(forKey: "optionAtCursor") as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: "optionAtCursor")
+    }
+
+    @objc private func toggleEscDismiss() {
+        let current = UserDefaults.standard.object(forKey: "escDismiss") as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: "escDismiss")
+        dragMonitor.refreshInputMonitoringStatus()
+    }
+
+    @objc private func toggleOnlySupportedFiles() {
+        let current = UserDefaults.standard.object(forKey: "onlySupportedFiles") as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: "onlySupportedFiles")
+    }
+
+    @objc private func openInputMonitoringSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let currentlyEnabled = SMAppService.mainApp.status == .enabled
+        do {
+            if currentlyEnabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
             }
-            .onChange(of: isEnabled) { _, newValue in
-                do {
-                    if newValue {
-                        try SMAppService.mainApp.register()
-                    } else {
-                        try SMAppService.mainApp.unregister()
-                    }
-                } catch {
-                    // Revert on failure (e.g. sandboxing restriction)
-                    isEnabled = !newValue
-                    appLogger.error("LaunchAtLogin toggle failed: \(error.localizedDescription, privacy: .public)")
-                }
-            }
+        } catch {
+            appLogger.error("LaunchAtLogin toggle failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    @objc private func chooseOutputFolder() {
+        OutputFolderManager.shared.promptForOutputFolder()
+    }
+
+    @objc private func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+
+    // MARK: - Menu Bar Icon Drawing (NSBezierPath, 18x18 template)
+
+    private func makeMenuBarIcon() -> NSImage {
+        let targetSize = NSSize(width: 18, height: 18)
+
+        let drawn = NSImage(size: targetSize, flipped: false) { rect in
+            let size = min(rect.width, rect.height)
+            let center = NSPoint(x: rect.midX, y: rect.midY)
+            let radius = size * 0.37
+            let ringWidth = size * 0.125
+            let chevronWidth = size * 0.13
+
+            NSColor.black.setStroke()
+
+            // Top arc (sweeps from ~22° counter-clockwise to ~198° in AppKit non-flipped coords)
+            let topArc = NSBezierPath()
+            topArc.lineWidth = ringWidth
+            topArc.lineCapStyle = .round
+            topArc.appendArc(withCenter: center, radius: radius, startAngle: 22, endAngle: 198, clockwise: false)
+            topArc.stroke()
+
+            // Bottom arc (sweeps from ~202° counter-clockwise to ~18°)
+            let bottomArc = NSBezierPath()
+            bottomArc.lineWidth = ringWidth
+            bottomArc.lineCapStyle = .round
+            bottomArc.appendArc(withCenter: center, radius: radius, startAngle: 202, endAngle: 18, clockwise: false)
+            bottomArc.stroke()
+
+            // Center right-pointing chevron (">") matching the Shift logo proportions
+            let chevron = NSBezierPath()
+            chevron.lineWidth = chevronWidth
+            chevron.lineCapStyle = .round
+            chevron.lineJoinStyle = .round
+            let leftX = center.x - size * 0.075
+            let tipX = center.x + size * 0.105
+            let halfH = size * 0.165
+            chevron.move(to: NSPoint(x: leftX, y: center.y + halfH))
+            chevron.line(to: NSPoint(x: tipX, y: center.y))
+            chevron.line(to: NSPoint(x: leftX, y: center.y - halfH))
+            chevron.stroke()
+
+            return true
+        }
+
+        // Safety fallback if drawn image is empty or zero-sized
+        if drawn.size.width > 0, drawn.size.height > 0, !drawn.representations.isEmpty {
+            drawn.isTemplate = true
+            return drawn
+        }
+
+        let fallback = NSImage(
+            systemSymbolName: "arrow.triangle.2.circlepath",
+            accessibilityDescription: "Shift"
+        ) ?? NSImage()
+        fallback.isTemplate = true
+        return fallback
     }
 }

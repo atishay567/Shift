@@ -32,6 +32,7 @@ final class DragMonitorManager: ObservableObject {
     private var dragSessionActive: Bool = false
     private var dragTriggeredPanel: Bool = false
     private var dragDismissedThisDrag: Bool = false
+    private var hasJumpedToCursorThisDrag: Bool = false
     private var optionWasDown: Bool = false
     private var escWasDown: Bool = false
 
@@ -122,6 +123,7 @@ final class DragMonitorManager: ObservableObject {
             dragSessionActive = false
             dragTriggeredPanel = false
             dragDismissedThisDrag = false
+            hasJumpedToCursorThisDrag = false
             optionWasDown = event.modifierFlags.contains(.option)
             escWasDown = false
             stopDragPollTimer()
@@ -141,13 +143,19 @@ final class DragMonitorManager: ObservableObject {
                 ensureInputMonitoringIfNeeded()
 
                 let jumpToCursor = optionAtCursor && optionWasDown
+                hasJumpedToCursorThisDrag = jumpToCursor
                 panelController?.showForDrag(atCursor: jumpToCursor)
+                if optionWasDown {
+                    vm?.showReleaseToDropHint = true
+                }
                 startDragPollTimer()
-            } else if dragSessionActive && optionAtCursor {
+            } else if dragSessionActive {
                 let isOptionDown = event.modifierFlags.contains(.option)
-                if isOptionDown && !optionWasDown {
+                if optionAtCursor && isOptionDown && !optionWasDown {
+                    hasJumpedToCursorThisDrag = true
                     panelController?.jumpToCursor()
                 }
+                vm?.showReleaseToDropHint = isOptionDown || hasJumpedToCursorThisDrag
                 optionWasDown = isOptionDown
             }
 
@@ -158,10 +166,13 @@ final class DragMonitorManager: ObservableObject {
             dragTriggeredPanel = false
             dragDismissedThisDrag = false
             dragStartedInsideShift = false
+            hasJumpedToCursorThisDrag = false
             optionWasDown = false
             escWasDown = false
 
             if wasActive {
+                vm?.isDragSessionCard = false
+                vm?.showReleaseToDropHint = false
                 panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
             }
 
@@ -245,13 +256,13 @@ final class DragMonitorManager: ObservableObject {
         guard dragSessionActive, !dragDismissedThisDrag else { return }
 
         // Backup Option-key detection at 30 Hz
-        if optionAtCursor {
-            let isOptionDown = NSEvent.modifierFlags.contains(.option)
-            if isOptionDown && !optionWasDown {
-                panelController?.jumpToCursor()
-            }
-            optionWasDown = isOptionDown
+        let isOptionDown = NSEvent.modifierFlags.contains(.option)
+        if optionAtCursor && isOptionDown && !optionWasDown {
+            hasJumpedToCursorThisDrag = true
+            panelController?.jumpToCursor()
         }
+        vm?.showReleaseToDropHint = isOptionDown || hasJumpedToCursorThisDrag
+        optionWasDown = isOptionDown
 
         // Fallback Escape polling when global key monitor is unavailable
         if escDismiss && globalKeyMonitor == nil {

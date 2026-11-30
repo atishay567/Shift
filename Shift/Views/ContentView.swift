@@ -210,11 +210,46 @@ private struct IdleStateView: View {
     let isDragOver: Bool
     @Binding var isDropTargetedBinding: Bool
 
+    @AppStorage("optionAtCursor") private var optionAtCursor = true
+    @AppStorage("escDismiss")     private var escDismiss     = true
+
     @State private var breathing = false
     @State private var isHoveringBrowse = false
+    @State private var hintFadedIn = false
+    @State private var hintFadeWorkItem: DispatchWorkItem?
 
     private var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private var dragHintText: String? {
+        guard vm.isDragSessionCard else { return nil }
+        if vm.showReleaseToDropHint {
+            return "Release to drop"
+        }
+        switch (optionAtCursor, escDismiss) {
+        case (true, true):   return "⌥ at cursor  ·  esc dismiss"
+        case (true, false):  return "⌥ at cursor"
+        case (false, true):  return "esc dismiss"
+        case (false, false): return nil
+        }
+    }
+
+    private var dragHintAccessibilityText: String {
+        guard vm.isDragSessionCard else { return "" }
+        if vm.showReleaseToDropHint {
+            return "Release to drop"
+        }
+        switch (optionAtCursor, escDismiss) {
+        case (true, true):   return "Hold Option to move card to cursor, or press Escape to dismiss."
+        case (true, false):  return "Hold Option to move card to cursor."
+        case (false, true):  return "Press Escape to dismiss."
+        case (false, false): return ""
+        }
+    }
+
+    private var isHintVisible: Bool {
+        dragHintText != nil && hintFadedIn
     }
 
     var body: some View {
@@ -237,8 +272,10 @@ private struct IdleStateView: View {
                     ringSpread:   isDragOver ? 5 : 0
                 )
                 .frame(width: Metrics.idleSymbolSize, height: Metrics.idleSymbolSize)
+                .offset(y: isHintVisible ? -6 : 0)
                 .allowsHitTesting(false)
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isDragOver)
+                .animation(.easeInOut(duration: 0.2), value: isHintVisible)
                 .onAppear {
                     guard !reduceMotion else { return }
                     withAnimation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true)) {
@@ -246,39 +283,60 @@ private struct IdleStateView: View {
                     }
                 }
 
-                // Caption: no pill, no border, no background
-                Group {
-                    if isDragOver {
-                        Text("Drop to convert")
-                            .font(Theme.secondaryRegularFont)
-                            .foregroundStyle(Theme.creamLight.opacity(0.85))
-                            .frame(minHeight: Metrics.minHitTarget)
-                            .transition(.opacity)
-                    } else {
-                        HStack(spacing: 3) {
-                            Text("Drop a file or")
+                // Caption + optional drag hint
+                VStack(spacing: 6) {
+                    Group {
+                        if isDragOver {
+                            Text("Drop to convert")
                                 .font(Theme.secondaryRegularFont)
-                                .foregroundStyle(Theme.creamLight.opacity(0.70))
+                                .foregroundStyle(Theme.creamLight.opacity(0.85))
+                                .frame(minHeight: Metrics.minHitTarget)
+                                .transition(.opacity)
+                        } else {
+                            HStack(spacing: 3) {
+                                Text("Drop a file or")
+                                    .font(Theme.secondaryRegularFont)
+                                    .foregroundStyle(Theme.creamLight.opacity(0.70))
 
-                            Button {
-                                vm.openBrowsePanel()
-                            } label: {
-                                Text("Browse")
-                                    .font(Theme.secondaryFont)
-                                    .foregroundStyle(Theme.creamLight)
-                                    .underline(isHoveringBrowse, color: Theme.creamLight.opacity(0.75))
-                                    .frame(minHeight: Metrics.minHitTarget)
-                                    .contentShape(Rectangle())
+                                Button {
+                                    vm.openBrowsePanel()
+                                } label: {
+                                    Text("Browse")
+                                        .font(Theme.secondaryFont)
+                                        .foregroundStyle(Theme.creamLight)
+                                        .underline(isHoveringBrowse, color: Theme.creamLight.opacity(0.75))
+                                        .frame(minHeight: Metrics.minHitTarget)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .keyboardShortcut("o", modifiers: .command)
+                                .onHover { isHoveringBrowse = $0 }
                             }
-                            .buttonStyle(.plain)
-                            .keyboardShortcut("o", modifiers: .command)
-                            .onHover { isHoveringBrowse = $0 }
+                            .transition(.opacity)
                         }
-                        .transition(.opacity)
+                    }
+                    .animation(.easeInOut(duration: 0.2), value: isDragOver)
+
+                    if let hint = dragHintText {
+                        Text(hint)
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundStyle(Theme.creamLight.opacity(0.55))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .opacity(hintFadedIn ? 1.0 : 0.0)
+                            .animation(.easeInOut(duration: 0.2), value: hintFadedIn)
+                            .animation(.easeInOut(duration: 0.15), value: hint)
                     }
                 }
-                .animation(.easeInOut(duration: 0.2), value: isDragOver)
             }
+            .padding(12)
+        }
+        .accessibilityHint(dragHintAccessibilityText)
+        .onAppear {
+            scheduleHintFadeInIfNeeded(active: vm.isDragSessionCard)
+        }
+        .onChange(of: vm.isDragSessionCard) { _, active in
+            scheduleHintFadeInIfNeeded(active: active)
         }
         .background(
             GeometryReader { geo in
@@ -291,6 +349,26 @@ private struct IdleStateView: View {
         .frame(width: Metrics.idleCardWidth, height: Metrics.idleCardHeight)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .shadow(color: .black.opacity(0.30), radius: 18, y: 10)
+    }
+
+    private func scheduleHintFadeInIfNeeded(active: Bool) {
+        hintFadeWorkItem?.cancel()
+        hintFadeWorkItem = nil
+
+        guard active else {
+            hintFadedIn = false
+            return
+        }
+
+        hintFadedIn = false
+        let work = DispatchWorkItem {
+            guard vm.isDragSessionCard else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                hintFadedIn = true
+            }
+        }
+        hintFadeWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 }
 
