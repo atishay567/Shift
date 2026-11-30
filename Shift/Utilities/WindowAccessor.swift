@@ -52,14 +52,9 @@ struct WindowAccessor: NSViewRepresentable {
         window.styleMask = [.titled, .fullSizeContentView, .closable, .miniaturizable]
 
         window.isMovableByWindowBackground = true
-        window.hasShadow = true
-        window.isOpaque = true
-        window.backgroundColor = NSColor(
-            red: 0x3A / 255.0,
-            green: 0x35 / 255.0,
-            blue: 0x2D / 255.0,
-            alpha: 1.0
-        )
+        window.hasShadow = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
 
         // Hide native traffic lights (custom ones drawn in SwiftUI)
         window.standardWindowButton(.closeButton)?.isHidden = true

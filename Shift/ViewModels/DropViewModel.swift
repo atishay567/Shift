@@ -146,15 +146,23 @@ final class DropViewModel: ObservableObject {
     }
 
     var targetWindowSize: CGSize {
+        let isAudio = currentFile?.utType.conforms(to: .audio) ?? false
         switch phase {
         case .idle, .loading:
-            return CGSize(width: 360, height: 360)
+            // 340×340 card + 24 pt transparent margin on all sides
+            return CGSize(width: 388, height: 388)
         case .details:
-            let baseHeight: CGFloat = isAudioDetails ? 600 : 540
-            let shrinkExtra: CGFloat = wantsShrink ? 48 : 0
-            return CGSize(width: 420, height: baseHeight + shrinkExtra)
-        case .converting, .done, .failed:
-            return CGSize(width: 420, height: 520)
+            // 356 pt card + 48 pt horizontal margin = 404
+            // Vertical: card (300 or 380) + 17 chip overhang + 20 gap + 56 button + 12 gap + 30 resize + 48 margin
+            let cardH: CGFloat = isAudio ? 380 : 300
+            let shrinkExtra: CGFloat = wantsShrink ? 40 : 0
+            return CGSize(width: 404, height: cardH + 184 + shrinkExtra)
+        case .converting:
+            let cardH: CGFloat = isAudio ? 380 : 300
+            return CGSize(width: 404, height: cardH + 48)
+        case .done, .failed:
+            let cardH: CGFloat = isAudio ? 380 : 300
+            return CGSize(width: 404, height: cardH + 152)
         }
     }
 

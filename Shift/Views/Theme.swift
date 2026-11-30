@@ -5,7 +5,7 @@
 import SwiftUI
 
 enum Theme {
-    // MARK: - Background gradient (taupe / olive)
+    // MARK: - Card gradient (taupe / olive)
     static let backgroundTopLeft     = Color(red: 0x2A / 255.0, green: 0x22 / 255.0, blue: 0x1B / 255.0)
     static let backgroundMid         = Color(red: 0x8A / 255.0, green: 0x7F / 255.0, blue: 0x6E / 255.0)
     static let backgroundBottomRight = Color(red: 0x2E / 255.0, green: 0x3A / 255.0, blue: 0x2B / 255.0)
@@ -19,9 +19,10 @@ enum Theme {
     static let coral = Color(red: 0xFF / 255.0, green: 0x6B / 255.0, blue: 0x5E / 255.0)
     static let amber = Color(red: 0xFF / 255.0, green: 0xC1 / 255.0, blue: 0x5A / 255.0)
 
-    // MARK: - Chip colours
+    // MARK: - Chip & floating capsule colours
     static let chipUnselectedFill = Color(red: 0xF3 / 255.0, green: 0xEB / 255.0, blue: 0xDD / 255.0)
     static let chipSelectedFill   = Color(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0)
+    static let floatingDarkFill   = Color.black.opacity(0.45)
 
     // MARK: - Dimension pill
     static let dimensionPillBg = Color(red: 0x1C / 255.0, green: 0x1A / 255.0, blue: 0x18 / 255.0).opacity(0.85)
@@ -30,26 +31,36 @@ enum Theme {
     static let cardRadius: CGFloat = 28
 
     // MARK: - Card & Control Dimensions
-    static let cardWidth:   CGFloat = 356
-    static let cardHeight:  CGFloat = 300
-    static let chipHeight:  CGFloat = 30
-    static let chipOverlap: CGFloat = 15
+    static let idleCardSize:    CGFloat = 340
+    static let cardWidth:       CGFloat = 356
+    static let cardHeight:      CGFloat = 300
+    static let audioCardHeight: CGFloat = 380
+    static let chipHeight:      CGFloat = 34
+    static let chipOverlap:     CGFloat = 17
 
-    // MARK: - Spacing (8 pt grid)
-    static let outerPadding: CGFloat = 32
-    static let sectionGap:   CGFloat = 24
+    // MARK: - Spacing
+    static let windowMargin: CGFloat = 24
     static let chipGap:      CGFloat = 8
 
-    // MARK: - Fonts (strictly 3 text sizes: 26 pt, 13 pt, 12 pt)
-    /// Size line ("4.3MB → 887KB"): Bold SF Rounded, 26 pt, monospaced digits
+    // MARK: - Fonts (3 text sizes: 26 pt, 13 pt, 12 pt)
     static let sizeLabelFont: Font = .system(size: 26, weight: .bold, design: .rounded).monospacedDigit()
-    /// Chips & buttons: 13 pt medium/semibold
-    static let buttonFont: Font = .system(size: 13, weight: .medium)
-    /// Captions & dimension pill: 12 pt monospaced
-    static let captionFont: Font = .system(size: 12, weight: .medium).monospacedDigit()
+    static let buttonFont:    Font = .system(size: 13, weight: .medium)
+    static let captionFont:   Font = .system(size: 12, weight: .medium).monospacedDigit()
 
     // MARK: - Gradient helpers
     static var creamGradient: LinearGradient {
         LinearGradient(colors: [creamLight, creamDark], startPoint: .top, endPoint: .bottom)
+    }
+
+    static var cardBackgroundGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: backgroundTopLeft,     location: 0.0),
+                .init(color: backgroundMid,         location: 0.50),
+                .init(color: backgroundBottomRight, location: 1.0)
+            ],
+            startPoint: .topLeading,
+            endPoint:   .bottomTrailing
+        )
     }
 }

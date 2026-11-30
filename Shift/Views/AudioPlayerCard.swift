@@ -1,6 +1,6 @@
 // Views/AudioPlayerCard.swift
 // Shift
-// Audio preview & playback content shown inside the 356x300 preview card for .audio files.
+// Audio preview & playback content shown inside the preview card for .audio files.
 
 import SwiftUI
 import AppKit
@@ -16,36 +16,32 @@ private struct ScalePressButtonStyle: ButtonStyle {
 
 // MARK: - AudioPlayerCard
 
-struct AudioPlayerCard: View {
+struct AudioPlayerCard<Footer: View>: View {
     @ObservedObject var playerVM: AudioPlayerViewModel
+    @ViewBuilder let footer: () -> Footer
 
     @State private var keyMonitor: Any?
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Subtle warm dark card backing
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(0.22),
-                    Color.black.opacity(0.42)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            // Card gradient backing + drag handle
+            Theme.cardBackgroundGradient
+            WindowDragHandle()
 
             VStack(spacing: 0) {
                 // Upper part: Artwork (or music-note glass square)
                 Spacer(minLength: 16)
                 artworkView
+                    .allowsHitTesting(false)
                 Spacer(minLength: 12)
 
-                // Lower part: on soft dark fade — thin scrubber + 1 transport row
+                // Lower part: on soft dark fade — scrubber, transport row, and size/pill footer
                 VStack(spacing: 12) {
                     if playerVM.isUnavailable {
                         Text("Preview unavailable")
                             .font(Theme.captionFont)
                             .foregroundStyle(Theme.creamLight.opacity(0.60))
-                            .padding(.vertical, 16)
+                            .padding(.vertical, 12)
                     } else {
                         AudioScrubSlider(
                             currentTime: $playerVM.currentTime,
@@ -108,13 +104,15 @@ struct AudioPlayerCard: View {
                             }
                         }
                     }
+
+                    footer()
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 22)
+                .padding(.top, 18)
+                .padding(.bottom, 26)
                 .background(
                     LinearGradient(
-                        colors: [.clear, .black.opacity(0.55), .black.opacity(0.75)],
+                        colors: [.clear, .black.opacity(0.58), .black.opacity(0.80)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -139,15 +137,15 @@ struct AudioPlayerCard: View {
                 Image(nsImage: artwork)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 112, height: 112)
+                    .frame(width: 100, height: 100)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             } else {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .frame(width: 112, height: 112)
+                    .frame(width: 100, height: 100)
                     .overlay {
                         Image(systemName: "music.note")
-                            .font(.system(size: 36, weight: .medium))
+                            .font(.system(size: 34, weight: .medium))
                             .foregroundStyle(Theme.creamLight.opacity(0.85))
                     }
             }
