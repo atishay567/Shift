@@ -47,6 +47,9 @@ struct WindowAccessor: NSViewRepresentable {
     // MARK: Configuration (runs once per window)
 
     static func configure(window: NSWindow, initialSize: CGSize) {
+        // DropPanel is already fully configured by DropPanelController — skip.
+        guard !(window is DropPanel) else { return }
+
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.styleMask = [.titled, .fullSizeContentView, .closable, .miniaturizable]
@@ -73,6 +76,9 @@ struct WindowAccessor: NSViewRepresentable {
     // MARK: Animated resize (keeps top-centre fixed)
 
     static func resize(window: NSWindow, to contentSize: CGSize) {
+        // DropPanel resizing is managed by DropPanelController — skip.
+        guard !(window is DropPanel) else { return }
+
         let targetFrameSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: contentSize)).size
         let oldFrame = window.frame
         let newOrigin = NSPoint(

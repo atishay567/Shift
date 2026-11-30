@@ -1,0 +1,288 @@
+// Utilities/DragMonitorManager.swift
+// Shift
+// Global mouse drag detection, Option-at-cursor tracking, and Escape-to-dismiss monitors.
+
+import Foundation
+import AppKit
+import Combine
+import UniformTypeIdentifiers
+import CoreGraphics
+import os
+
+private let dragMonitorLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app",
+    category: "DragMonitor"
+)
+
+@MainActor
+final class DragMonitorManager: ObservableObject {
+
+    @Published var needsInputMonitoringNotice: Bool = false
+
+    private weak var vm: DropViewModel?
+    private weak var panelController: DropPanelController?
+
+    private var globalMouseMonitor: Any?
+    private var globalKeyMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var dragPollTimer: Timer?
+
+    private var lastDragPasteboardChangeCount: Int = 0
+    private var dragStartedInsideShift: Bool = false
+    private var dragSessionActive: Bool = false
+    private var dragTriggeredPanel: Bool = false
+    private var dragDismissedThisDrag: Bool = false
+    private var optionWasDown: Bool = false
+    private var escWasDown: Bool = false
+
+    private static let requestedInputMonitoringKey = "hasRequestedInputMonitoring"
+
+    // MARK: - Preferences
+
+    private var showOnDrag: Bool {
+        UserDefaults.standard.object(forKey: "showOnDrag") as? Bool ?? true
+    }
+
+    private var onlySupportedFiles: Bool {
+        UserDefaults.standard.object(forKey: "onlySupportedFiles") as? Bool ?? true
+    }
+
+    private var optionAtCursor: Bool {
+        UserDefaults.standard.object(forKey: "optionAtCursor") as? Bool ?? true
+    }
+
+    private var escDismiss: Bool {
+        UserDefaults.standard.object(forKey: "escDismiss") as? Bool ?? true
+    }
+
+    // MARK: - Start / Stop
+
+    func start(viewModel: DropViewModel, panelController: DropPanelController) {
+        stop()
+        self.vm = viewModel
+        self.panelController = panelController
+
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        ) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleGlobalMouseEvent(event)
+            }
+        }
+
+        // Local Escape monitor handles Esc when Shift's panel is key (e.g. manual open or Resize field)
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return event }
+            guard let self else { return event }
+            if self.handleEscapePressed() {
+                return nil
+            }
+            return event
+        }
+
+        if CGPreflightListenEventAccess() {
+            installGlobalKeyMonitorIfNeeded()
+        }
+
+        dragMonitorLogger.info("DragMonitorManager started.")
+    }
+
+    func stop() {
+        stopDragPollTimer()
+        if let m = globalMouseMonitor {
+            NSEvent.removeMonitor(m)
+            globalMouseMonitor = nil
+        }
+        if let m = globalKeyMonitor {
+            NSEvent.removeMonitor(m)
+            globalKeyMonitor = nil
+        }
+        if let m = localKeyMonitor {
+            NSEvent.removeMonitor(m)
+            localKeyMonitor = nil
+        }
+        dragMonitorLogger.info("DragMonitorManager stopped and cleaned up all monitors.")
+    }
+
+    func refreshInputMonitoringStatus() {
+        if CGPreflightListenEventAccess() {
+            needsInputMonitoringNotice = false
+            installGlobalKeyMonitorIfNeeded()
+        }
+    }
+
+    // MARK: - Global Mouse Handling
+
+    private func handleGlobalMouseEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            lastDragPasteboardChangeCount = NSPasteboard(name: .drag).changeCount
+            let cursor = NSEvent.mouseLocation
+            dragStartedInsideShift = NSApp.windows.contains { $0.isVisible && $0.frame.contains(cursor) }
+            dragSessionActive = false
+            dragTriggeredPanel = false
+            dragDismissedThisDrag = false
+            optionWasDown = event.modifierFlags.contains(.option)
+            escWasDown = false
+            stopDragPollTimer()
+
+        case .leftMouseDragged:
+            guard showOnDrag, !dragStartedInsideShift, !dragDismissedThisDrag else { return }
+
+            if !dragTriggeredPanel {
+                let pb = NSPasteboard(name: .drag)
+                guard pb.changeCount != lastDragPasteboardChangeCount else { return }
+                guard containsValidDraggedFile(in: pb) else { return }
+
+                dragSessionActive = true
+                dragTriggeredPanel = true
+                optionWasDown = event.modifierFlags.contains(.option)
+
+                ensureInputMonitoringIfNeeded()
+
+                let jumpToCursor = optionAtCursor && optionWasDown
+                panelController?.showForDrag(atCursor: jumpToCursor)
+                startDragPollTimer()
+            } else if dragSessionActive && optionAtCursor {
+                let isOptionDown = event.modifierFlags.contains(.option)
+                if isOptionDown && !optionWasDown {
+                    panelController?.jumpToCursor()
+                }
+                optionWasDown = isOptionDown
+            }
+
+        case .leftMouseUp:
+            stopDragPollTimer()
+            let wasActive = dragSessionActive
+            dragSessionActive = false
+            dragTriggeredPanel = false
+            dragDismissedThisDrag = false
+            dragStartedInsideShift = false
+            optionWasDown = false
+            escWasDown = false
+
+            if wasActive {
+                panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
+            }
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Pasteboard File Inspection
+
+    private func containsValidDraggedFile(in pasteboard: NSPasteboard) -> Bool {
+        // Check for file URLs via pasteboard types / objects without reading file contents
+        guard let types = pasteboard.types, types.contains(.fileURL) else {
+            return false
+        }
+        guard let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !urls.isEmpty else {
+            return false
+        }
+
+        if !onlySupportedFiles {
+            return true
+        }
+
+        return urls.contains { url in
+            let utType = UTType(filenameExtension: url.pathExtension) ?? .data
+            return FileCategory.classify(utType) != .unsupported
+        }
+    }
+
+    // MARK: - Escape Handling & 30 Hz Timer Fallback
+
+    private func ensureInputMonitoringIfNeeded() {
+        guard escDismiss else { return }
+        if CGPreflightListenEventAccess() {
+            needsInputMonitoringNotice = false
+            installGlobalKeyMonitorIfNeeded()
+            return
+        }
+
+        let alreadyRequested = UserDefaults.standard.bool(forKey: Self.requestedInputMonitoringKey)
+        if !alreadyRequested {
+            UserDefaults.standard.set(true, forKey: Self.requestedInputMonitoringKey)
+            CGRequestListenEventAccess()
+            needsInputMonitoringNotice = !CGPreflightListenEventAccess()
+        } else {
+            needsInputMonitoringNotice = true
+        }
+    }
+
+    private func installGlobalKeyMonitorIfNeeded() {
+        guard globalKeyMonitor == nil else { return }
+
+        // Note: A global NSEvent monitor can observe Escape but cannot swallow it,
+        // so the source app (e.g. Finder) will also cancel the drag; that is standard macOS behavior.
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return }
+            Task { @MainActor [weak self] in
+                _ = self?.handleEscapePressed()
+            }
+        }
+    }
+
+    private func startDragPollTimer() {
+        stopDragPollTimer()
+        dragPollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.pollDragModifiersAndEscape()
+            }
+        }
+    }
+
+    private func stopDragPollTimer() {
+        dragPollTimer?.invalidate()
+        dragPollTimer = nil
+    }
+
+    private func pollDragModifiersAndEscape() {
+        guard dragSessionActive, !dragDismissedThisDrag else { return }
+
+        // Backup Option-key detection at 30 Hz
+        if optionAtCursor {
+            let isOptionDown = NSEvent.modifierFlags.contains(.option)
+            if isOptionDown && !optionWasDown {
+                panelController?.jumpToCursor()
+            }
+            optionWasDown = isOptionDown
+        }
+
+        // Fallback Escape polling when global key monitor is unavailable
+        if escDismiss && globalKeyMonitor == nil {
+            let isEscDown = CGEventSource.keyState(.combinedSessionState, key: 0x35)
+            if isEscDown && !escWasDown {
+                _ = handleEscapePressed()
+            }
+            escWasDown = isEscDown
+        }
+    }
+
+    @discardableResult
+    private func handleEscapePressed() -> Bool {
+        guard escDismiss,
+              let panelController,
+              panelController.isVisible,
+              let vm else {
+            return false
+        }
+
+        if dragSessionActive && vm.phase == .idle {
+            dragDismissedThisDrag = true
+            panelController.hide()
+            return true
+        }
+
+        if vm.phase == .idle {
+            panelController.hide()
+            return true
+        }
+
+        return false
+    }
+}

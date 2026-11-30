@@ -16,6 +16,7 @@ struct ShiftSymbol: View, @MainActor Animatable {
     var determinateProgress: Double? = nil
     var ringCompletion: Double = 0.0    // 0 = 200° arcs, 1 = closed full circle
     var checkTrim: CGFloat = 1.0          // 0...1 trim for checkmark draw animation
+    var isTemplateMonochrome: Bool = false
 
     var animatableData: AnimatablePair<
         AnimatablePair<Double, CGFloat>,
@@ -42,26 +43,28 @@ struct ShiftSymbol: View, @MainActor Animatable {
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let ringLineWidth = size * 0.07
-            let chevronLineWidth = size * 0.08
+            let ringLineWidth = size * (isTemplateMonochrome ? 0.105 : 0.07)
+            let chevronLineWidth = size * (isTemplateMonochrome ? 0.115 : 0.08)
             let baseRadius = size * 0.39 + ringSpread
             let tailFlare = size * 0.012
 
             ZStack {
                 // Soft ambient glow when active / dragging
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Self.ivoryTop.opacity(0.28 * glow),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: size * 0.1,
-                            endRadius: size * 0.65
+                if !isTemplateMonochrome {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Self.ivoryTop.opacity(0.28 * glow),
+                                    .clear
+                                ],
+                                center: .center,
+                                startRadius: size * 0.1,
+                                endRadius: size * 0.65
+                            )
                         )
-                    )
-                    .allowsHitTesting(false)
+                        .allowsHitTesting(false)
+                }
 
                 // Optional subtle determinate progress track when converting
                 if let progress = determinateProgress {
@@ -169,26 +172,34 @@ struct ShiftSymbol: View, @MainActor Animatable {
         )
 
         ZStack {
-            arc
-                .stroke(
-                    sweepGradient,
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-                )
-                .shadow(color: .black.opacity(0.42), radius: size * 0.055, x: 0, y: size * 0.03)
-                .shadow(color: Self.ivoryTop.opacity(0.45 * glow), radius: size * 0.08)
-
-            // Subtle inner top-edge glass highlight
-            arc
-                .stroke(
-                    highlightGradient,
-                    style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.22), lineCap: .round)
-                )
-                .offset(y: -lineWidth * 0.24)
-                .mask {
-                    arc.stroke(
-                        style: StrokeStyle(lineWidth: lineWidth * 0.92, lineCap: .round)
+            if isTemplateMonochrome {
+                arc
+                    .stroke(
+                        Color.black,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
                     )
-                }
+            } else {
+                arc
+                    .stroke(
+                        sweepGradient,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+                    )
+                    .shadow(color: .black.opacity(0.42), radius: size * 0.055, x: 0, y: size * 0.03)
+                    .shadow(color: Self.ivoryTop.opacity(0.45 * glow), radius: size * 0.08)
+
+                // Subtle inner top-edge glass highlight
+                arc
+                    .stroke(
+                        highlightGradient,
+                        style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.22), lineCap: .round)
+                    )
+                    .offset(y: -lineWidth * 0.24)
+                    .mask {
+                        arc.stroke(
+                            style: StrokeStyle(lineWidth: lineWidth * 0.92, lineCap: .round)
+                        )
+                    }
+            }
         }
     }
 
@@ -205,26 +216,34 @@ struct ShiftSymbol: View, @MainActor Animatable {
         )
 
         ZStack {
-            shape
-                .stroke(
-                    fillGradient,
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-                )
-                .shadow(color: .black.opacity(0.48), radius: size * 0.045, x: 0, y: size * 0.03)
-                .shadow(color: Self.ivoryTop.opacity(0.5 * glow), radius: size * 0.07)
-
-            // Subtle top-edge highlight
-            shape
-                .stroke(
-                    Color.white.opacity(0.52),
-                    style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.20), lineCap: .round, lineJoin: .round)
-                )
-                .offset(y: -lineWidth * 0.22)
-                .mask {
-                    shape.stroke(
-                        style: StrokeStyle(lineWidth: lineWidth * 0.92, lineCap: .round, lineJoin: .round)
+            if isTemplateMonochrome {
+                shape
+                    .stroke(
+                        Color.black,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
                     )
-                }
+            } else {
+                shape
+                    .stroke(
+                        fillGradient,
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+                    )
+                    .shadow(color: .black.opacity(0.48), radius: size * 0.045, x: 0, y: size * 0.03)
+                    .shadow(color: Self.ivoryTop.opacity(0.5 * glow), radius: size * 0.07)
+
+                // Subtle top-edge highlight
+                shape
+                    .stroke(
+                        Color.white.opacity(0.52),
+                        style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.20), lineCap: .round, lineJoin: .round)
+                    )
+                    .offset(y: -lineWidth * 0.22)
+                    .mask {
+                        shape.stroke(
+                            style: StrokeStyle(lineWidth: lineWidth * 0.92, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+            }
         }
     }
 }

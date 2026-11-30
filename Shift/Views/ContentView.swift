@@ -118,12 +118,19 @@ struct ContentView: View {
 
 private struct WindowControlsCornerView: View {
 
+    @EnvironmentObject private var vm: DropViewModel
     @State private var isHoveringCorner = false
 
     var body: some View {
         HStack(spacing: 6) {
             Button {
-                NSApp.keyWindow?.close()
+                // In panel mode: hide the panel (and stop audio / release access).
+                // In a regular window: close it.
+                if vm.mainWindow is DropPanel {
+                    vm.reset()           // resets to idle, fires onRequestHide → panel hides
+                } else {
+                    NSApp.keyWindow?.close()
+                }
             } label: {
                 ZStack {
                     Circle()
@@ -143,7 +150,12 @@ private struct WindowControlsCornerView: View {
             .keyboardShortcut("w", modifiers: .command)
 
             Button {
-                NSApp.keyWindow?.miniaturize(nil)
+                // Panel doesn't support miniaturize — just hide it
+                if vm.mainWindow is DropPanel {
+                    vm.onRequestHide?()
+                } else {
+                    NSApp.keyWindow?.miniaturize(nil)
+                }
             } label: {
                 ZStack {
                     Circle()

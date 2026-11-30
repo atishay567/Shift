@@ -138,10 +138,14 @@ final class DropViewModel: ObservableObject {
     @Published var lastTargetBytes: Int64? = nil
     @Published var lastEstimatedBytes: Int64? = nil
     @Published var openErrorMessage: String? = nil
+    @Published var showFirstLaunchCaption: Bool = false
 
     // Audio preview player (stopped/released on reset, new file, convert, done, or window close)
     let audioPlayer = AudioPlayerViewModel()
     weak var mainWindow: NSWindow?
+    var onAcceptDrop: (() -> Void)?
+    var onRequestHide: (() -> Void)?
+    var onRequestKeyWindow: (() -> Void)?
     private let outputScopeGuard = SecurityScopeGuard()
 
     // Separate task handles so estimate never cancels or interferes with conversion
@@ -382,6 +386,9 @@ final class DropViewModel: ObservableObject {
         lastEstimatedBytes = nil
 
         transitionPhase(to: .loading)
+        // Notify the panel controller that a real file drop was accepted
+        // so it won't auto-hide after the drag is released.
+        onAcceptDrop?()
 
         let minDelaySeconds = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.4 : 1.4
 
@@ -893,6 +900,8 @@ final class DropViewModel: ObservableObject {
         lastTargetBytes = nil
         lastEstimatedBytes = nil
         transitionPhase(to: .idle)
+        // If hosted in a floating panel, tell it to hide after returning to idle.
+        onRequestHide?()
     }
 
     func endOutputFolderAccess() {
