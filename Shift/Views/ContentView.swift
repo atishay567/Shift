@@ -26,8 +26,6 @@ private struct ShimmerModifier: ViewModifier {
 struct ContentView: View {
 
     @EnvironmentObject var vm: DropViewModel
-    @AppStorage("defaultImageQuality")  private var defaultQuality: Double = 0.85
-    @AppStorage("stripMetadataDefault") private var stripMetadata: Bool    = false
 
     @State private var isDropTargeted = false
 
@@ -105,11 +103,14 @@ struct ContentView: View {
             vm.endOutputFolderAccess()
         }
         .onAppear {
-            vm.defaultImageQuality = defaultQuality
-            vm.stripMetadata = stripMetadata
+            // Seed VM quality/strip from AppSettings so they stay live with UserDefaults
+            vm.defaultImageQuality = AppSettings.defaultImageQuality
+            vm.stripMetadata = AppSettings.stripMetadata
         }
-        .onChange(of: defaultQuality) { _, v in vm.defaultImageQuality = v }
-        .onChange(of: stripMetadata)  { _, v in vm.stripMetadata = v }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            vm.defaultImageQuality = AppSettings.defaultImageQuality
+            vm.stripMetadata = AppSettings.stripMetadata
+        }
         .preferredColorScheme(.dark)
     }
 }

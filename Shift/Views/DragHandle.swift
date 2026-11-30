@@ -38,7 +38,7 @@ struct WindowDragHandle: NSViewRepresentable {
         let v = DragHandleNSView()
         v.wantsLayer = true
         v.layer?.backgroundColor = NSColor.clear.cgColor
-        return v
+        return v    
     }
 
     func updateNSView(_ nsView: DragHandleNSView, context: Context) {}

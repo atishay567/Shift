@@ -223,16 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - NSMenuDelegate
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let defaults = UserDefaults.standard
-        let showOnDrag = defaults.object(forKey: "showOnDrag") as? Bool ?? true
-        let optionAtCursor = defaults.object(forKey: "optionAtCursor") as? Bool ?? true
-        let escDismiss = defaults.object(forKey: "escDismiss") as? Bool ?? true
-        let onlySupported = defaults.object(forKey: "onlySupportedFiles") as? Bool ?? true
-
-        showOnDragItem.state = showOnDrag ? .on : .off
-        optionAtCursorItem.state = optionAtCursor ? .on : .off
-        escDismissItem.state = escDismiss ? .on : .off
-        onlySupportedItem.state = onlySupported ? .on : .off
+        showOnDragItem.state = AppSettings.showOnDrag ? .on : .off
+        optionAtCursorItem.state = AppSettings.optionAtCursor ? .on : .off
+        escDismissItem.state = AppSettings.escDismiss ? .on : .off
+        onlySupportedItem.state = AppSettings.onlySupportedFiles ? .on : .off
 
         dragMonitor.refreshInputMonitoringStatus()
         enableEscItem.isHidden = !dragMonitor.needsInputMonitoringNotice
@@ -266,24 +260,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleShowOnDrag() {
-        let current = UserDefaults.standard.object(forKey: "showOnDrag") as? Bool ?? true
-        UserDefaults.standard.set(!current, forKey: "showOnDrag")
+        UserDefaults.standard.set(!AppSettings.showOnDrag, forKey: SettingsKeys.showOnDrag)
     }
 
     @objc private func toggleOptionAtCursor() {
-        let current = UserDefaults.standard.object(forKey: "optionAtCursor") as? Bool ?? true
-        UserDefaults.standard.set(!current, forKey: "optionAtCursor")
+        UserDefaults.standard.set(!AppSettings.optionAtCursor, forKey: SettingsKeys.optionAtCursor)
     }
 
     @objc private func toggleEscDismiss() {
-        let current = UserDefaults.standard.object(forKey: "escDismiss") as? Bool ?? true
-        UserDefaults.standard.set(!current, forKey: "escDismiss")
+        UserDefaults.standard.set(!AppSettings.escDismiss, forKey: SettingsKeys.escDismiss)
         dragMonitor.refreshInputMonitoringStatus()
     }
 
     @objc private func toggleOnlySupportedFiles() {
-        let current = UserDefaults.standard.object(forKey: "onlySupportedFiles") as? Bool ?? true
-        UserDefaults.standard.set(!current, forKey: "onlySupportedFiles")
+        UserDefaults.standard.set(!AppSettings.onlySupportedFiles, forKey: SettingsKeys.onlySupportedFiles)
     }
 
     @objc private func openInputMonitoringSettings() {
@@ -310,8 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        SettingsWindowController.shared.show()
     }
 
     @objc private func quitApp() {

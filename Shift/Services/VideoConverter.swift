@@ -37,7 +37,7 @@ final class VideoConverter: Converter {
         let isSameFormat = input.pathExtension.lowercased() == format.ext
         let destURL = FileNameHelper.uniqueURL(
             directory: outputDirectory,
-            baseName: baseName + (isSameFormat ? "-resized" : "-converted"),
+            baseName: baseName + (isSameFormat ? AppSettings.resizedSuffix : AppSettings.convertedSuffix),
             ext: format.ext
         )
 

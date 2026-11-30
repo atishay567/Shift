@@ -97,8 +97,8 @@ final class DropViewModel: ObservableObject {
     @Published var selectedVideoFormat: VideoFormat = .mp4
 
     // Image defaults synced from Settings
-    @Published var defaultImageQuality: Double = 0.85
-    @Published var stripMetadata: Bool = false
+    @Published var defaultImageQuality: Double = AppSettings.defaultImageQuality
+    @Published var stripMetadata: Bool = AppSettings.stripMetadata
 
     // Target-size shrinking controls
     @Published var wantsShrink: Bool = false {
@@ -156,6 +156,7 @@ final class DropViewModel: ObservableObject {
     private var conversionTask: Task<Void, Never>?
     private var watchdogTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var autoCloseTask: Task<Void, Never>?
     private var activeConversionID: UUID?
 
     // MARK: - Window Sizing
@@ -362,6 +363,7 @@ final class DropViewModel: ObservableObject {
     // MARK: - State 2: Loading
 
     private func beginLoading(url: URL) {
+        cancelAutoClose()
         let item = FileItem(url: url)
         guard item.category != .unsupported else {
             showToast("Unsupported file type: \(item.ext.isEmpty ? "Unknown" : item.ext.uppercased())")
@@ -599,10 +601,15 @@ final class DropViewModel: ObservableObject {
                 scale: 1.0
             )
         case .audio:
-            return .audioConvert(format: selectedAudioFormat, bitrate: 192)
+            return .audioConvert(format: selectedAudioFormat, bitrate: AppSettings.audioDefaultKbps)
         case .pdf:
             switch selectedPDFFormat {
-            case .pdf:       return .pdfCompress(quality: .ebook)
+            case .pdf:
+                switch AppSettings.pdfCompression {
+                case .balanced: return .pdfCompress(quality: .ebook)
+                case .smaller:  return .pdfCompress(quality: .screen)
+                case .maximum:  return .pdfCompressCustom(scale: 1.2, jpegQuality: 0.45)
+                }
             case .pngPages:  return .pdfToImages(format: .png, dpi: 150)
             case .jpegPages: return .pdfToImages(format: .jpeg, dpi: 150)
             }
@@ -819,7 +826,12 @@ final class DropViewModel: ObservableObject {
         switch newPhase {
         case .success:
             shiftLogger.info("STATE -> success | isMainThread=\(onMain)")
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            if AppSettings.hapticFeedback {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+            if AppSettings.playCompletionSound {
+                NSSound(named: "Glass")?.play()
+            }
             if !NSApp.isActive {
                 NSApp.requestUserAttention(.informationalRequest)
             }
@@ -828,6 +840,13 @@ final class DropViewModel: ObservableObject {
                 notification: .announcementRequested,
                 userInfo: [.announcement: "Conversion complete"]
             )
+            if AppSettings.revealInFinder, let url = outputURL {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            // Schedule auto-close of the panel if the user has set a delay
+            if let seconds = AppSettings.autoCloseDuration.seconds {
+                scheduleAutoClosePanelAfterSuccess(delay: seconds)
+            }
         case .failed(let msg):
             shiftLogger.error("STATE -> failed (\(msg, privacy: .public)) | isMainThread=\(onMain)")
         default:
@@ -840,6 +859,24 @@ final class DropViewModel: ObservableObject {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
             self.phase = newPhase
         }
+    }
+
+    // MARK: - Auto-close panel after success
+
+    private func scheduleAutoClosePanelAfterSuccess(delay: Double) {
+        autoCloseTask?.cancel()
+        autoCloseTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            } catch { return }
+            guard !Task.isCancelled, let self, case .success = self.phase else { return }
+            self.onRequestHide?()
+        }
+    }
+
+    func cancelAutoClose() {
+        autoCloseTask?.cancel()
+        autoCloseTask = nil
     }
 
     private func cancelLoadingAndEstimate() {
@@ -884,6 +921,7 @@ final class DropViewModel: ObservableObject {
     // MARK: - Navigation & Actions
 
     func reset() {
+        cancelAutoClose()
         cancelLoadingAndEstimate()
         cancelActiveConversion(reason: "User reset")
         audioPlayer.stopAndRelease()
@@ -911,6 +949,7 @@ final class DropViewModel: ObservableObject {
     }
 
     func showInFinder() {
+        cancelAutoClose()
         guard let url = outputURL else { return }
         if !outputScopeGuard.isActive, let folder = OutputFolderManager.shared.resolveSavedFolder() {
             outputScopeGuard.begin(url: folder)
@@ -919,6 +958,7 @@ final class DropViewModel: ObservableObject {
     }
 
     func openOutput() {
+        cancelAutoClose()
         guard let url = outputURL else { return }
         openErrorMessage = nil
 

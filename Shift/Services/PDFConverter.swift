@@ -204,7 +204,7 @@ final class PDFConverter: Converter {
         let baseName = input.deletingPathExtension().lastPathComponent
         let destURL  = FileNameHelper.uniqueURL(
             directory: outputDirectory,
-            baseName: baseName + "-resized",
+            baseName: baseName + AppSettings.resizedSuffix,
             ext: "pdf"
         )
 
@@ -255,7 +255,7 @@ final class PDFConverter: Converter {
         let baseName = input.deletingPathExtension().lastPathComponent
         let destURL  = FileNameHelper.uniqueURL(
             directory: outputDirectory,
-            baseName: baseName + "-resized",
+            baseName: baseName + AppSettings.resizedSuffix,
             ext: "pdf"
         )
 

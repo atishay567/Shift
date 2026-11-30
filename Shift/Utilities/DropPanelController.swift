@@ -352,20 +352,30 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
     private func defaultOrigin(for size: CGSize, on screen: NSScreen?) -> NSPoint {
         guard let screen else { return NSPoint(x: 400, y: 400) }
         let vf = screen.visibleFrame
-        let key = Self.posKeyPrefix + screenID(for: screen)
 
-        if let coords = UserDefaults.standard.array(forKey: key) as? [Double], coords.count == 2 {
-            let origin = NSPoint(
-                x: CGFloat(coords[0]) - size.width / 2.0,
-                y: CGFloat(coords[1]) - size.height
-            )
-            return clamp(origin: origin, size: size, to: vf)
+        let position = AppSettings.defaultCardPosition
+
+        // "Remember last position" uses the saved top-centre per screen
+        if position == .rememberLast {
+            let key = Self.posKeyPrefix + screenID(for: screen)
+            if let coords = UserDefaults.standard.array(forKey: key) as? [Double], coords.count == 2 {
+                let origin = NSPoint(
+                    x: CGFloat(coords[0]) - size.width / 2.0,
+                    y: CGFloat(coords[1]) - size.height
+                )
+                return clamp(origin: origin, size: size, to: vf)
+            }
         }
 
-        let origin = NSPoint(
-            x: vf.maxX - size.width - 20,
-            y: vf.midY - size.height / 2.0
-        )
+        let origin: NSPoint
+        switch position {
+        case .rightEdge, .rememberLast:
+            origin = NSPoint(x: vf.maxX - size.width - 20, y: vf.midY - size.height / 2.0)
+        case .leftEdge:
+            origin = NSPoint(x: vf.minX + 20, y: vf.midY - size.height / 2.0)
+        case .bottomCenter:
+            origin = NSPoint(x: vf.midX - size.width / 2.0, y: vf.minY + 20)
+        }
         return clamp(origin: origin, size: size, to: vf)
     }
 

@@ -40,21 +40,10 @@ final class DragMonitorManager: ObservableObject {
 
     // MARK: - Preferences
 
-    private var showOnDrag: Bool {
-        UserDefaults.standard.object(forKey: "showOnDrag") as? Bool ?? true
-    }
-
-    private var onlySupportedFiles: Bool {
-        UserDefaults.standard.object(forKey: "onlySupportedFiles") as? Bool ?? true
-    }
-
-    private var optionAtCursor: Bool {
-        UserDefaults.standard.object(forKey: "optionAtCursor") as? Bool ?? true
-    }
-
-    private var escDismiss: Bool {
-        UserDefaults.standard.object(forKey: "escDismiss") as? Bool ?? true
-    }
+    private var showOnDrag: Bool         { AppSettings.showOnDrag }
+    private var onlySupportedFiles: Bool { AppSettings.onlySupportedFiles }
+    private var optionAtCursor: Bool     { AppSettings.optionAtCursor }
+    private var escDismiss: Bool         { AppSettings.escDismiss }
 
     // MARK: - Start / Stop
 
@@ -71,8 +60,13 @@ final class DragMonitorManager: ObservableObject {
             }
         }
 
-        // Local Escape monitor handles Esc when Shift's panel is key (e.g. manual open or Resize field)
+        // Local key monitor handles Esc and Cmd+, when Shift's panel is key
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+               event.charactersIgnoringModifiers == "," {
+                SettingsWindowController.shared.show()
+                return nil
+            }
             guard event.keyCode == 53 else { return event }
             guard let self else { return event }
             if self.handleEscapePressed() {

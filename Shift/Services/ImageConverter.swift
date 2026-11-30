@@ -86,14 +86,14 @@ final class ImageConverter: Converter {
             targetFormat = format
             targetQuality = quality
             metadataToWrite = strip ? nil : metadata
-            suffix = (format == imageFormat(for: input)) ? "-resized" : "-converted"
+            suffix = (format == imageFormat(for: input)) ? AppSettings.resizedSuffix : AppSettings.convertedSuffix
 
         case .imageResize(let mode, let value, let quality):
             targetImage = try resize(cgImage, mode: mode, value: value)
             targetFormat = imageFormat(for: input)
             targetQuality = quality
             metadataToWrite = metadata
-            suffix = "-resized"
+            suffix = AppSettings.resizedSuffix
 
         default:
             throw ConverterError.unsupportedAction
