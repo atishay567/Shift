@@ -120,29 +120,13 @@ final class DragMonitorManager: ObservableObject {
             hasJumpedToCursorThisDrag = false
             optionWasDown = event.modifierFlags.contains(.option)
             escWasDown = false
-            stopDragPollTimer()
+            startDragPollTimer()
 
         case .leftMouseDragged:
             guard showOnDrag, !dragStartedInsideShift, !dragDismissedThisDrag else { return }
 
             if !dragTriggeredPanel {
-                let pb = NSPasteboard(name: .drag)
-                guard pb.changeCount != lastDragPasteboardChangeCount else { return }
-                guard containsValidDraggedFile(in: pb) else { return }
-
-                dragSessionActive = true
-                dragTriggeredPanel = true
-                optionWasDown = event.modifierFlags.contains(.option)
-
-                ensureInputMonitoringIfNeeded()
-
-                let jumpToCursor = optionAtCursor && optionWasDown
-                hasJumpedToCursorThisDrag = jumpToCursor
-                panelController?.showForDrag(atCursor: jumpToCursor)
-                if optionWasDown {
-                    vm?.showReleaseToDropHint = true
-                }
-                startDragPollTimer()
+                tryTriggerDragPanelIfNeeded(isOptionDown: event.modifierFlags.contains(.option))
             } else if dragSessionActive {
                 let isOptionDown = event.modifierFlags.contains(.option)
                 if optionAtCursor && isOptionDown && !optionWasDown {
@@ -178,7 +162,22 @@ final class DragMonitorManager: ObservableObject {
     // MARK: - Pasteboard File Inspection
 
     private func containsValidDraggedFile(in pasteboard: NSPasteboard) -> Bool {
-        // Check for file URLs via pasteboard types / objects without reading file contents
+        // 1. Check NSFilenamesPboardType first — Finder always provides real paths here,
+        //    whereas .fileURL may contain a file:///.file/id=... reference URL whose
+        //    pathExtension is a numeric inode rather than the real file extension.
+        let filenamesType = NSPasteboard.PasteboardType("NSFilenamesPboardType")
+        if let paths = pasteboard.propertyList(forType: filenamesType) as? [String], !paths.isEmpty {
+            if !onlySupportedFiles {
+                return true
+            }
+            return paths.contains { path in
+                let ext = (path as NSString).pathExtension
+                let utType = UTType(filenameExtension: ext) ?? .data
+                return FileCategory.classify(utType) != .unsupported
+            }
+        }
+
+        // 2. Fallback to .fileURL objects
         guard let types = pasteboard.types, types.contains(.fileURL) else {
             return false
         }
@@ -193,9 +192,21 @@ final class DragMonitorManager: ObservableObject {
             return true
         }
 
-        return urls.contains { url in
-            let utType = UTType(filenameExtension: url.pathExtension) ?? .data
-            return FileCategory.classify(utType) != .unsupported
+        return urls.contains { (url: URL) -> Bool in
+            // Resolve file:///.file/id=... reference URLs if possible
+            let resolvedURL = (url as NSURL).filePathURL ?? url
+            let ext = resolvedURL.pathExtension
+            if !ext.isEmpty, let utType = UTType(filenameExtension: ext) {
+                if FileCategory.classify(utType) != .unsupported {
+                    return true
+                }
+            }
+            if let contentType = try? resolvedURL.resourceValues(forKeys: [.contentTypeKey]).contentType {
+                return FileCategory.classify(contentType) != .unsupported
+            }
+            // If sandbox prevented resolving a file reference URL, allow the card to appear
+            // so the drop target can inspect the dropped item directly.
+            return (url as NSURL).isFileReferenceURL()
         }
     }
 
@@ -246,7 +257,52 @@ final class DragMonitorManager: ObservableObject {
         dragPollTimer = nil
     }
 
+    private func tryTriggerDragPanelIfNeeded(isOptionDown: Bool) {
+        guard showOnDrag, !dragStartedInsideShift, !dragDismissedThisDrag, !dragTriggeredPanel else { return }
+        let pb = NSPasteboard(name: .drag)
+        guard pb.changeCount != lastDragPasteboardChangeCount else { return }
+        let isValid = containsValidDraggedFile(in: pb)
+        print("[DragMonitor] drag pasteboard changed (count=\(pb.changeCount)), validFile=\(isValid)")
+        guard isValid else { return }
+
+        dragSessionActive = true
+        dragTriggeredPanel = true
+        optionWasDown = isOptionDown
+
+        ensureInputMonitoringIfNeeded()
+
+        let jumpToCursor = optionAtCursor && optionWasDown
+        hasJumpedToCursorThisDrag = jumpToCursor
+        panelController?.showForDrag(atCursor: jumpToCursor)
+        if optionWasDown {
+            vm?.showReleaseToDropHint = true
+        }
+    }
+
     private func pollDragModifiersAndEscape() {
+        // Safety: if mouse button was released without us seeing .leftMouseUp, clean up.
+        if (NSEvent.pressedMouseButtons & 1) == 0 {
+            stopDragPollTimer()
+            if dragSessionActive {
+                dragSessionActive = false
+                dragTriggeredPanel = false
+                dragDismissedThisDrag = false
+                dragStartedInsideShift = false
+                hasJumpedToCursorThisDrag = false
+                optionWasDown = false
+                escWasDown = false
+                vm?.isDragSessionCard = false
+                vm?.showReleaseToDropHint = false
+                panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
+            }
+            return
+        }
+
+        if !dragTriggeredPanel {
+            tryTriggerDragPanelIfNeeded(isOptionDown: NSEvent.modifierFlags.contains(.option))
+            return
+        }
+
         guard dragSessionActive, !dragDismissedThisDrag else { return }
 
         // Backup Option-key detection at 30 Hz

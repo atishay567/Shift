@@ -115,6 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let imgSize = statusItem.button?.image?.size ?? .zero
         appLogger.info("StatusItem initialized: exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
         print("[Shift] StatusItem exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, let item = self.statusItem else { return }
+            let winFrame = item.button?.window?.frame ?? .zero
+            print("[Shift] StatusItem after 1s: isVisible=\(item.isVisible), length=\(item.length), windowFrame=\(NSStringFromRect(winFrame))")
+        }
     }
 
     private func buildStatusMenu() -> NSMenu {
