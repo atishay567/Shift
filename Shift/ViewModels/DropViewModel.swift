@@ -150,12 +150,43 @@ final class DropViewModel: ObservableObject {
         case .idle, .loading:
             return CGSize(width: 360, height: 360)
         case .details:
-            let baseHeight: CGFloat = isAudioDetails ? 756 : 700
-            let shrinkExtra: CGFloat = wantsShrink ? 60 : 0
+            // New card-based layout heights (tuned for the restyled UI)
+            let baseHeight: CGFloat = isAudioDetails ? 800 : 730
+            let shrinkExtra: CGFloat = wantsShrink ? 76 : 0
             return CGSize(width: 440, height: baseHeight + shrinkExtra)
         case .converting, .done, .failed:
             return CGSize(width: 440, height: 460)
         }
+    }
+
+    // MARK: - Size-line string helpers (for Theme-styled preview card)
+    var originalSizeString: String {
+        SizeEstimator.formattedSize(currentFile?.fileSizeBytes ?? 0)
+    }
+
+    var estimatedOutputSizeString: String {
+        if let bytes = outputFileSizeBytes {
+            return SizeEstimator.formattedSize(bytes)
+        }
+        // Parse estimate from summary text e.g. "Estimated output: 887 KB"
+        if let summary = estimateSummaryText,
+           let colonRange = summary.range(of: ": ") {
+            return String(summary[colonRange.upperBound...])
+        }
+        return "—"
+    }
+
+    /// True when the estimated output is larger than the original (show cream instead of amber).
+    var estimateIsLarger: Bool {
+        guard let summaryBytes = extractEstimatedBytes() else { return false }
+        return summaryBytes >= (currentFile?.fileSizeBytes ?? 0)
+    }
+
+    private func extractEstimatedBytes() -> Int64? {
+        // Try lastEstimatedBytes first
+        if let v = lastEstimatedBytes { return v }
+        // Fall back to parsing estimateSummaryText
+        return nil
     }
 
     // MARK: - Format Helpers

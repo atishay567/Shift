@@ -5,10 +5,10 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Palette (matches ContentView)
+// MARK: - Palette (uses shared Theme tokens)
 private enum AudioCardPalette {
-    static let creamLight   = Color(red: 0xEF / 255.0, green: 0xE6 / 255.0, blue: 0xD2 / 255.0)
-    static let espressoText = Color(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0)
+    static let creamLight   = Theme.creamLight
+    static let espressoText = Theme.espressoText
 }
 
 // MARK: - Pressable Button Style (scale 0.92 on press)
