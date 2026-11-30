@@ -26,9 +26,9 @@ enum ImageFormat: String, CaseIterable, Identifiable, Sendable {
     case tiff = "TIFF"
     case webp = "WebP"
 
-    var id: String { rawValue }
+    nonisolated var id: String { rawValue }
 
-    var uti: String {
+    nonisolated var uti: String {
         switch self {
         case .jpeg: return "public.jpeg"
         case .png:  return "public.png"
@@ -38,7 +38,7 @@ enum ImageFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var ext: String {
+    nonisolated var ext: String {
         switch self {
         case .jpeg: return "jpg"
         case .png:  return "png"
@@ -48,7 +48,7 @@ enum ImageFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var isLossy: Bool {
+    nonisolated var isLossy: Bool {
         self == .jpeg || self == .heic || self == .webp
     }
 
@@ -67,9 +67,9 @@ enum AudioFormat: String, CaseIterable, Identifiable, Sendable {
     case caf  = "CAF"
     case mp3  = "MP3"
 
-    var id: String { rawValue }
+    nonisolated var id: String { rawValue }
 
-    var ext: String {
+    nonisolated var ext: String {
         switch self {
         case .m4a:  return "m4a"
         case .wav:  return "wav"
@@ -80,11 +80,11 @@ enum AudioFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// MP3 is only shown when a bundled encoder (e.g. ffmpeg) is present in the app bundle.
-    static var isMP3EncoderAvailable: Bool {
+    nonisolated static var isMP3EncoderAvailable: Bool {
         Bundle.main.path(forResource: "ffmpeg", ofType: nil) != nil
     }
 
-    static var availableCases: [AudioFormat] {
+    nonisolated static var availableCases: [AudioFormat] {
         isMP3EncoderAvailable ? allCases : [.m4a, .wav, .aiff, .caf]
     }
 }
@@ -93,8 +93,8 @@ enum AudioFormat: String, CaseIterable, Identifiable, Sendable {
 enum VideoFormat: String, CaseIterable, Identifiable, Sendable {
     case mp4 = "MP4"
 
-    var id: String { rawValue }
-    var ext: String { "mp4" }
+    nonisolated var id: String { rawValue }
+    nonisolated var ext: String { "mp4" }
 }
 
 // MARK: - PDF Output Format
@@ -103,20 +103,20 @@ enum PDFOutputFormat: String, CaseIterable, Identifiable, Sendable {
     case pngPages  = "PNG pages"
     case jpegPages = "JPEG pages"
 
-    var id: String { rawValue }
+    nonisolated var id: String { rawValue }
 }
 
 enum ResizeMode: String, CaseIterable, Identifiable, Sendable {
     case percentage   = "Percentage"
     case maxDimension = "Max Dimension"
-    var id: String { rawValue }
+    nonisolated var id: String { rawValue }
 }
 
 enum PDFQuality: String, CaseIterable, Identifiable, Sendable {
     case screen = "Screen (small)"
     case ebook  = "eBook"
     case print  = "Print"
-    var id: String { rawValue }
+    nonisolated var id: String { rawValue }
 }
 
 // MARK: - ConversionAction

@@ -17,7 +17,7 @@ enum TargetSizeUnit: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var bytesMultiplier: Double {
+    nonisolated var bytesMultiplier: Double {
         switch self {
         case .kb: return 1024
         case .mb: return 1024 * 1024
