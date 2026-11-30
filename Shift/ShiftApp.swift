@@ -1,34 +1,19 @@
 // ShiftApp.swift
 // Shift
-// App entry point: menu-bar agent mode.
-// No Dock icon (LSUIElement = YES in build settings).
-// Uses an AppKit NSStatusItem owned strongly by AppDelegate.
+// App Delegate and all AppKit-owned objects.
+// Entry point is in main.swift — no @main here.
+// No SwiftUI Scene system: all UI is owned by AppDelegate via NSStatusItem,
+// DropPanelController, and SettingsWindowController.
 
-import SwiftUI
 import AppKit
 import ServiceManagement
 import os
+import SwiftUI
 
 private let appLogger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "com.shift.app",
     category: "ShiftApp"
 )
-
-// MARK: - App Entry Point
-
-@main
-struct ShiftApp: App {
-
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-
-    var body: some Scene {
-        // Settings window (Cmd+,) — hidden from Dock/switcher because LSUIElement = YES.
-        // No WindowGroup and no MenuBarExtra; the menu bar icon is managed via NSStatusItem.
-        Settings {
-            SettingsView()
-        }
-    }
-}
 
 // MARK: - App Delegate
 
@@ -57,7 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Belt-and-suspenders: also set via INFOPLIST_KEY_LSUIElement in build settings
+        // Must be .accessory: no Dock icon, no App Switcher entry.
+        // Because we bypass SwiftUI's scene system entirely, nothing can
+        // override this back to .regular or .prohibited.
         NSApp.setActivationPolicy(.accessory)
 
         // Wire ViewModel callbacks -> panel controller
@@ -81,12 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasLaunched = UserDefaults.standard.bool(forKey: Self.hasLaunchedBeforeKey)
         if !hasLaunched {
             UserDefaults.standard.set(true, forKey: Self.hasLaunchedBeforeKey)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.panelController.showFirstLaunchHint()
             }
         }
 
         appLogger.info("AppDelegate: applicationDidFinishLaunching complete.")
+        print("[Shift] applicationDidFinishLaunching — setup complete.")
     }
 
     func applicationWillTerminate(_ notification: Notification) {

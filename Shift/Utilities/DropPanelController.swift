@@ -305,29 +305,39 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
         vm?.isPanelVisible = true
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
         if !wasVisible {
-            panel.alphaValue = 0.0
-            panel.orderFrontRegardless()
+            if reduceMotion {
+                // No animation — show immediately at full opacity
+                panel.alphaValue = 1.0
+                panel.orderFrontRegardless()
+            } else {
+                panel.alphaValue = 0.0
+                panel.orderFrontRegardless()
 
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.20
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1.0
-            }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.20
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().alphaValue = 1.0
+                } completionHandler: { [weak self] in
+                    // Guarantee alpha is 1.0 even if the animation was cut short
+                    self?.panel.alphaValue = 1.0
+                }
 
-            if !reduceMotion, let layer = hostingView.layer {
-                let bounds = hostingView.bounds
-                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-                layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+                if let layer = hostingView.layer {
+                    let bounds = hostingView.bounds
+                    layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                    layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
 
-                let spring = CASpringAnimation(keyPath: "transform.scale")
-                spring.fromValue = 0.92
-                spring.toValue = 1.0
-                spring.damping = 18
-                spring.stiffness = 280
-                spring.mass = 1.0
-                spring.duration = 0.24
-                layer.add(spring, forKey: "showScale")
+                    let spring = CASpringAnimation(keyPath: "transform.scale")
+                    spring.fromValue = 0.92
+                    spring.toValue = 1.0
+                    spring.damping = 18
+                    spring.stiffness = 280
+                    spring.mass = 1.0
+                    spring.duration = 0.24
+                    layer.add(spring, forKey: "showScale")
+                }
             }
         } else {
             panel.alphaValue = 1.0

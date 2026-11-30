@@ -95,6 +95,7 @@ final class ImageConverter: Converter {
             metadataToWrite = metadata
             suffix = AppSettings.resizedSuffix
 
+
         default:
             throw ConverterError.unsupportedAction
         }
