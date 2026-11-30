@@ -231,6 +231,7 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
         }
 
         isVisible = false
+        vm?.isPanelVisible = false
 
         if !animated {
             panel.orderOut(nil)
@@ -299,6 +300,7 @@ final class DropPanelController: NSObject, ObservableObject, NSWindowDelegate {
 
         let wasVisible = isVisible
         isVisible = true
+        vm?.isPanelVisible = true
 
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if !wasVisible {

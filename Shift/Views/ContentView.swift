@@ -278,10 +278,10 @@ private struct IdleStateView: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isDragOver)
                 .animation(.easeInOut(duration: 0.2), value: isHintVisible)
                 .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true)) {
-                        breathing = true
-                    }
+                    updateBreathing(visible: vm.isPanelVisible)
+                }
+                .onChange(of: vm.isPanelVisible) { _, visible in
+                    updateBreathing(visible: visible)
                 }
 
                 // Caption + optional drag hint
@@ -350,6 +350,20 @@ private struct IdleStateView: View {
         .frame(width: Metrics.idleCardWidth, height: Metrics.idleCardHeight)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .shadow(color: .black.opacity(0.30), radius: 18, y: 10)
+    }
+
+    private func updateBreathing(visible: Bool) {
+        guard visible, !reduceMotion else {
+            // Stop the repeatForever animation immediately when hidden so CPU drops to 0%.
+            withAnimation(.linear(duration: 0)) {
+                breathing = false
+            }
+            return
+        }
+        breathing = false
+        withAnimation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true)) {
+            breathing = true
+        }
     }
 
     private func scheduleHintFadeInIfNeeded(active: Bool) {

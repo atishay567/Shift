@@ -141,6 +141,7 @@ final class DropViewModel: ObservableObject {
     @Published var showFirstLaunchCaption: Bool = false
     @Published var isDragSessionCard: Bool = false
     @Published var showReleaseToDropHint: Bool = false
+    @Published var isPanelVisible: Bool = false
 
     // Audio preview player (stopped/released on reset, new file, convert, done, or window close)
     let audioPlayer = AudioPlayerViewModel()
