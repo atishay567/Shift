@@ -7,6 +7,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 
-# Locally packaged release artifacts
-dist/
-
+# Ignore intermediate release artifacts, keep final Shift.dmg
+dist/*
+!dist/Shift.dmg
