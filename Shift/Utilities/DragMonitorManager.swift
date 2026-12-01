@@ -79,7 +79,7 @@ final class DragMonitorManager: ObservableObject {
             installGlobalKeyMonitorIfNeeded()
         }
 
-        dragMonitorLogger.info("DragMonitorManager started.")
+        dragMonitorLogger.notice("DragMonitorManager started. globalMouse=\(self.globalMouseMonitor != nil), showOnDrag=\(AppSettings.showOnDrag), onlySupported=\(AppSettings.onlySupportedFiles)")
     }
 
     func stop() {
@@ -114,6 +114,7 @@ final class DragMonitorManager: ObservableObject {
             lastDragPasteboardChangeCount = NSPasteboard(name: .drag).changeCount
             let cursor = NSEvent.mouseLocation
             dragStartedInsideShift = NSApp.windows.contains { $0.isVisible && $0.frame.contains(cursor) }
+            dragMonitorLogger.notice("leftMouseDown: pbChangeCount=\(self.lastDragPasteboardChangeCount), insideShift=\(self.dragStartedInsideShift)")
             dragSessionActive = false
             dragTriggeredPanel = false
             dragDismissedThisDrag = false
@@ -262,6 +263,7 @@ final class DragMonitorManager: ObservableObject {
         let pb = NSPasteboard(name: .drag)
         guard pb.changeCount != lastDragPasteboardChangeCount else { return }
         let isValid = containsValidDraggedFile(in: pb)
+        dragMonitorLogger.notice("drag pasteboard changed: count=\(pb.changeCount), validFile=\(isValid)")
         print("[DragMonitor] drag pasteboard changed (count=\(pb.changeCount)), validFile=\(isValid)")
         guard isValid else { return }
 

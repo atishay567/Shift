@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launchAtLoginItem: NSMenuItem!
 
     private static let hasLaunchedBeforeKey = "hasLaunchedBefore"
+    private static let didRestoreShowOnDragKey = "didRestoreShowOnDragDefaultV1"
 
     // MARK: - Lifecycle
 
@@ -46,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Because we bypass SwiftUI's scene system entirely, nothing can
         // override this back to .regular or .prohibited.
         NSApp.setActivationPolicy(.accessory)
+
+        // One-time recovery if an earlier build left showOnDrag=false in sandbox defaults
+        if !UserDefaults.standard.bool(forKey: Self.didRestoreShowOnDragKey) {
+            UserDefaults.standard.set(true, forKey: Self.didRestoreShowOnDragKey)
+            UserDefaults.standard.set(true, forKey: SettingsKeys.showOnDrag)
+        }
 
         // Wire ViewModel callbacks -> panel controller
         vm.onAcceptDrop = { [weak self] in
@@ -73,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        appLogger.info("AppDelegate: applicationDidFinishLaunching complete.")
+        appLogger.notice("AppDelegate: applicationDidFinishLaunching complete. showOnDrag=\(AppSettings.showOnDrag), onlySupported=\(AppSettings.onlySupportedFiles)")
         print("[Shift] applicationDidFinishLaunching — setup complete.")
     }
 
