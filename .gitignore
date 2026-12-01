@@ -1,0 +1,12 @@
+# macOS Finder metadata
+.DS_Store
+
+# Xcode build products and per-user state
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Locally packaged release artifacts
+dist/
+
