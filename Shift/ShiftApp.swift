@@ -80,8 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        appLogger.notice("AppDelegate: applicationDidFinishLaunching complete. showOnDrag=\(AppSettings.showOnDrag), onlySupported=\(AppSettings.onlySupportedFiles)")
-        print("[Shift] applicationDidFinishLaunching — setup complete.")
+        appLogger.info("AppDelegate: applicationDidFinishLaunching complete.")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -121,13 +120,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasStatusItem = (statusItem != nil)
         let imgSize = statusItem.button?.image?.size ?? .zero
         appLogger.info("StatusItem initialized: exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
-        print("[Shift] StatusItem exists=\(hasStatusItem), buttonImageSize=\(imgSize.width)x\(imgSize.height)")
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self, let item = self.statusItem else { return }
-            let winFrame = item.button?.window?.frame ?? .zero
-            print("[Shift] StatusItem after 1s: isVisible=\(item.isVisible), length=\(item.length), windowFrame=\(NSStringFromRect(winFrame))")
-        }
     }
 
     private func buildStatusMenu() -> NSMenu {

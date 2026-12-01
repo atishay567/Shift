@@ -79,7 +79,7 @@ final class DragMonitorManager: ObservableObject {
             installGlobalKeyMonitorIfNeeded()
         }
 
-        dragMonitorLogger.notice("DragMonitorManager started. globalMouse=\(self.globalMouseMonitor != nil), showOnDrag=\(AppSettings.showOnDrag), onlySupported=\(AppSettings.onlySupportedFiles)")
+        dragMonitorLogger.info("DragMonitorManager started.")
     }
 
     func stop() {
@@ -114,14 +114,17 @@ final class DragMonitorManager: ObservableObject {
             lastDragPasteboardChangeCount = NSPasteboard(name: .drag).changeCount
             let cursor = NSEvent.mouseLocation
             dragStartedInsideShift = NSApp.windows.contains { $0.isVisible && $0.frame.contains(cursor) }
-            dragMonitorLogger.notice("leftMouseDown: pbChangeCount=\(self.lastDragPasteboardChangeCount), insideShift=\(self.dragStartedInsideShift)")
             dragSessionActive = false
             dragTriggeredPanel = false
             dragDismissedThisDrag = false
             hasJumpedToCursorThisDrag = false
             optionWasDown = event.modifierFlags.contains(.option)
             escWasDown = false
-            startDragPollTimer()
+            if showOnDrag && !dragStartedInsideShift {
+                startDragPollTimer()
+            } else {
+                stopDragPollTimer()
+            }
 
         case .leftMouseDragged:
             guard showOnDrag, !dragStartedInsideShift, !dragDismissedThisDrag else { return }
@@ -139,21 +142,7 @@ final class DragMonitorManager: ObservableObject {
             }
 
         case .leftMouseUp:
-            stopDragPollTimer()
-            let wasActive = dragSessionActive
-            dragSessionActive = false
-            dragTriggeredPanel = false
-            dragDismissedThisDrag = false
-            dragStartedInsideShift = false
-            hasJumpedToCursorThisDrag = false
-            optionWasDown = false
-            escWasDown = false
-
-            if wasActive {
-                vm?.isDragSessionCard = false
-                vm?.showReleaseToDropHint = false
-                panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
-            }
+            endDragSession()
 
         default:
             break
@@ -258,14 +247,32 @@ final class DragMonitorManager: ObservableObject {
         dragPollTimer = nil
     }
 
+    private func endDragSession() {
+        stopDragPollTimer()
+        let wasActive = dragSessionActive
+        dragSessionActive = false
+        dragTriggeredPanel = false
+        dragDismissedThisDrag = false
+        dragStartedInsideShift = false
+        hasJumpedToCursorThisDrag = false
+        optionWasDown = false
+        escWasDown = false
+
+        if wasActive {
+            vm?.isDragSessionCard = false
+            vm?.showReleaseToDropHint = false
+            panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
+        }
+    }
+
     private func tryTriggerDragPanelIfNeeded(isOptionDown: Bool) {
         guard showOnDrag, !dragStartedInsideShift, !dragDismissedThisDrag, !dragTriggeredPanel else { return }
         let pb = NSPasteboard(name: .drag)
-        guard pb.changeCount != lastDragPasteboardChangeCount else { return }
-        let isValid = containsValidDraggedFile(in: pb)
-        dragMonitorLogger.notice("drag pasteboard changed: count=\(pb.changeCount), validFile=\(isValid)")
-        print("[DragMonitor] drag pasteboard changed (count=\(pb.changeCount)), validFile=\(isValid)")
-        guard isValid else { return }
+        let currentCount = pb.changeCount
+        guard currentCount != lastDragPasteboardChangeCount else { return }
+        // Advance count immediately so non-file drags (e.g. text/links) are only inspected once.
+        lastDragPasteboardChangeCount = currentCount
+        guard containsValidDraggedFile(in: pb) else { return }
 
         dragSessionActive = true
         dragTriggeredPanel = true
@@ -284,19 +291,7 @@ final class DragMonitorManager: ObservableObject {
     private func pollDragModifiersAndEscape() {
         // Safety: if mouse button was released without us seeing .leftMouseUp, clean up.
         if (NSEvent.pressedMouseButtons & 1) == 0 {
-            stopDragPollTimer()
-            if dragSessionActive {
-                dragSessionActive = false
-                dragTriggeredPanel = false
-                dragDismissedThisDrag = false
-                dragStartedInsideShift = false
-                hasJumpedToCursorThisDrag = false
-                optionWasDown = false
-                escWasDown = false
-                vm?.isDragSessionCard = false
-                vm?.showReleaseToDropHint = false
-                panelController?.scheduleAutoHideAfterDragRelease(delay: 0.4)
-            }
+            endDragSession()
             return
         }
 
